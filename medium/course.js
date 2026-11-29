@@ -18,7 +18,7 @@
     { k: "correction", parts: ["Verb Tense Consistency", "Subject-Verb Agreement", "Preposition Errors", "Sentence Structure Errors", "Editing and Proofreading"] }
   ];
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
-  E.READY = { grammar: true, vocabulary: true, reading: true };
+  E.READY = { grammar: true, vocabulary: true, reading: true, listening: true };
   E.TESTS = TESTS; E.QS = QS;
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
@@ -334,9 +334,10 @@ mark.md-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
   E.speak = function (text, rate) {
     if (!("speechSynthesis" in window)) { H.toast("This browser cannot play audio. Try Chrome.", "error", 4000); return; }
     var ss = window.speechSynthesis; ss.cancel();
-    var vs = E.voices().sort(function (a, b) { return (/en-GB/i.test(b.lang) ? 1 : 0) - (/en-GB/i.test(a.lang) ? 1 : 0); }), who = {}, n = 0, pitch = [1, 1.3, 0.8, 1.15];
+    var vs = E.voices().sort(function (a, b) { return (/en-GB/i.test(b.lang) ? 1 : 0) - (/en-GB/i.test(a.lang) ? 1 : 0); }), who = {}, n = 0, pitch = [1, 1.3, 0.8, 1.15], last = "narrator";
     String(text).split(/\n+/).filter(function (l) { return l.trim(); }).forEach(function (line) {
-      var m = /^([A-Z][A-Za-z.' ]{0,18}):\s*(.+)$/.exec(line), spk = m ? m[1] : "narrator", body = m ? m[2] : line;
+      // a line without "Name:" keeps the voice of the person who was speaking (a reporter's second paragraph, for example)
+      var m = /^([A-Z][A-Za-z.' ]{0,18}):\s*(.+)$/.exec(line), spk = m ? m[1] : last, body = m ? m[2] : line; last = spk;
       if (!(spk in who)) who[spk] = n++;
       var i = who[spk], u = new SpeechSynthesisUtterance(body); u.lang = "en-GB"; u.rate = rate || 0.92; u.pitch = pitch[i % 4];
       if (vs.length) u.voice = vs[i % vs.length];
