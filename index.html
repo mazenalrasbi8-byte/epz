@@ -7106,7 +7106,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function mediumLoad() {
     return mediumReady || (mediumReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "medium/course.js?v=2", s.onload = () => {
+      s.src = "medium/course.js?v=3", s.onload = () => {
         EPZ_MEDIUM.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
