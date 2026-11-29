@@ -212,6 +212,7 @@ input:focus, textarea:focus { border-color: var(--brand); }
 .ez-card-home b { font-family: var(--display); font-size: 1.15rem; line-height: 1.2; }
 .ez-card-home small { opacity: .92; font-weight: 700; line-height: 1.35; }
 .ez-card-home .go { background: #FFD83D; color: #2B2300; font-weight: 900; padding: 9px 14px; border-radius: 12px; box-shadow: 0 3px 0 #B9801A; }
+.ez-card-home.md-card { background: linear-gradient(135deg, #C2410C, #7C2D12); } /* epz-patch:medium */
 .skill-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
   padding: 16px; border-radius: var(--r); text-decoration: none; color: var(--ink);
@@ -5364,7 +5365,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function recentRounds(n = 6) {
     return state.results.slice(-n).reverse().map((r) => ({
       ...r,
-      title: r.aid === "quick" ? "Quick Play" : bookRoundTitle(r.aid) /* epz-patch:book */ || getActivity(r.aid)?.title || SKILLS2[r.skill]?.name || "Activity",
+      title: r.aid === "quick" ? "Quick Play" : bookRoundTitle(r.aid) /* epz-patch:book */ || mediumTitle(r.aid) /* epz-patch:medium */ || getActivity(r.aid)?.title || SKILLS2[r.skill]?.name || "Activity",
       skillInfo: r.aid === "quick" ? null : SKILLS2[r.skill] || null
     }));
   }
@@ -7100,6 +7101,29 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       throw easyReady = null, e;
     }));
   }
+  // epz-patch:medium — the Medium Level course (medium/course.js): a separate copy of the Easy engine with its own pages (#medium), saved progress (state.medium) and test ids (md-…)
+  var mediumReady = null;
+  function mediumLoad() {
+    return mediumReady || (mediumReady = new Promise((ok, bad) => {
+      const s = document.createElement("script");
+      s.src = "medium/course.js?v=1", s.onload = () => {
+        EPZ_MEDIUM.init({
+          get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
+          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
+        }), ok();
+      }, s.onerror = () => bad(new Error("medium")), document.head.appendChild(s);
+    }).catch((e) => {
+      throw mediumReady = null, e;
+    }));
+  }
+  // which course engine a test belongs to (Easy tests keep going to the Easy engine, exactly as before)
+  var courseEng = (a) => a && a.course && a.course.eng === "medium" ? EPZ_MEDIUM : EPZ_EASY;
+  function mediumCard() {
+    let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.medium && state.medium.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
+    return `<a class="ez-card-home md-card" href="#medium"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("trophy", 24)}</span><span class="tx"><b>Medium Level course</b><small>7 skills · 39 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
+  }
+  // "Medium course · Grammar · Topic 3 · Test 2" for a Medium test in the results history
+  function mediumTitle(aid) { let m = /^md-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Medium course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${m[2]} · Test ${m[3]}` : ""; }
   // a small card on the Practice tab; the numbers are the agreed curriculum (7 skills, 40 topics, 5 tests each), the progress is this student's
   function easyCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.easy && state.easy.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
@@ -7172,6 +7196,23 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
           location.hash.replace(/^#/, "") === h && play({ act: a2 });
         }).catch(() => {
           toast("Could not load this test. Check your connection.", "error", 4e3), go("easy");
+        });
+        return;
+      }
+    }
+    if (h === "medium" || h.startsWith("medium/")) { /* epz-patch:medium */
+      mediumLoad().then(() => EPZ_MEDIUM.route(h)).catch(() => {
+        app.innerHTML = '<section class="block" style="text-align:center;padding:30px 12px"><h2>Medium Level</h2><p>Could not load the course. Check your connection and try again.</p><a class="btn btn-primary" href="#medium">Try again</a></section>';
+      });
+      return;
+    }
+    if (h.startsWith("play-md-")) { /* epz-patch:medium: a test of the Medium Level course (id md-skill-part-test) */
+      let m4 = /^md-([a-z]+)-(\d+)-(\d)$/.exec(h.slice(5));
+      if (m4) {
+        mediumLoad().then(() => EPZ_MEDIUM.openTest(m4[1], +m4[2], +m4[3])).then((a2) => {
+          location.hash.replace(/^#/, "") === h && play({ act: a2 });
+        }).catch(() => {
+          toast("Could not load this test. Check your connection.", "error", 4e3), go("medium");
         });
         return;
       }
@@ -7348,14 +7389,14 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
 
     ${homeCard()}
 
-    ${location.hash !== "#skills" ? easyCard() : ""}
+    ${location.hash !== "#skills" ? easyCard() + mediumCard() : ""}
     <a class="go-skills" href="#skills">
       <span class="gs-shelf" aria-hidden="true">${gradeSkills().map((k) => `<i style="--c:${SKILLS2[k].color}"></i>`).join("")}</span>
       <span class="prog-txt"><b>Practice by skill</b><span>${gradeSkills().length} skills \xB7 ${LEVELS2[lvl].name} level</span></span>
       <span class="prog-go">Open</span>
     </a>
 
-    ${location.hash === "#skills" ? easyCard() : ""}
+    ${location.hash === "#skills" ? easyCard() + mediumCard() : ""}
     <section class="block skills-block">
       <div class="block-head">
         <h2>Pick a skill</h2>
@@ -7629,7 +7670,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       </div>
     </div>`;
     let qarea = app.querySelector("#qarea"), foot = app.querySelector("#foot"), feedback = app.querySelector("#feedback"), checkBtn = app.querySelector("#check-btn"), nextBtn = app.querySelector("#next-btn"), idx = 0, correct = 0, answered = !1, finished = !1, current = null, sk = {};
-    app.querySelector("#play-audio")?.addEventListener("click", () => act2.course ? EPZ_EASY.speak(act2.audio_text, 0.92) : speak(act2.audio_text, 0.92)), app.querySelector("#play-slow")?.addEventListener("click", () => act2.course ? EPZ_EASY.speak(act2.audio_text, 0.7) : speak(act2.audio_text, 0.7)), act2?.course && act2.audio_text && EPZ_EASY.voiceCheck(app.querySelector("#audio-note")), app.querySelector("#quit").addEventListener("click", () => {
+    app.querySelector("#play-audio")?.addEventListener("click", () => act2.course ? courseEng(act2).speak(act2.audio_text, 0.92) : speak(act2.audio_text, 0.92)), app.querySelector("#play-slow")?.addEventListener("click", () => act2.course ? courseEng(act2).speak(act2.audio_text, 0.7) : speak(act2.audio_text, 0.7)), act2?.course && act2.audio_text && courseEng(act2).voiceCheck(app.querySelector("#audio-note")), app.querySelector("#quit").addEventListener("click", () => {
       if (idx === 0 && !answered) {
         go(act2?.back || "home");
         return;
@@ -7683,8 +7724,8 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     function finish() {
       finished = !0;
       let duoSt0 = streak(); /* epz-patch:duo */
-      let t = questions.length, acc = Math.round(100 * correct / t), cs = act2?.course ? EPZ_EASY.score(act2, correct, t) : null, r = recordRound({ aid: quick ? "quick" : act2.id, skill: quick ? "mix" : act2.skill, level, c: correct, i: t - correct, sk, score: cs });
-      if (act2?.course) { EPZ_EASY.save(act2, correct, t), LIVE2 && syncBoard(), document.body.classList.remove("playing"), window.scrollTo(0, 0), EPZ_EASY.finish(act2, { correct, total: t, r, log: qlog }), storageOk || toast("This browser is not saving your points. Open the link in a normal (not private) window.", "error", 6e3); return; } /* epz-patch:easy */
+      let t = questions.length, acc = Math.round(100 * correct / t), cs = act2?.course ? courseEng(act2).score(act2, correct, t) : null, r = recordRound({ aid: quick ? "quick" : act2.id, skill: quick ? "mix" : act2.skill, level, c: correct, i: t - correct, sk, score: cs });
+      if (act2?.course) { courseEng(act2).save(act2, correct, t), LIVE2 && syncBoard(), document.body.classList.remove("playing"), window.scrollTo(0, 0), courseEng(act2).finish(act2, { correct, total: t, r, log: qlog }), storageOk || toast("This browser is not saving your points. Open the link in a normal (not private) window.", "error", 6e3); return; } /* epz-patch:easy */
       LIVE2 && syncBoard(), document.body.classList.remove("playing"), window.scrollTo(0, 0);
       let title = acc === 100 ? "Perfect score!" : acc >= 80 ? "Excellent work!" : acc >= 50 ? "Good effort!" : "Keep practising!", sugg = levelSuggestion(), again = quick ? null : nextActivity(act2.skill, me().level), againIsSame = again && again.id === act2.id, againLabel = quick ? "Play again" : againIsSame && acc < 70 ? "Try again" : againIsSame ? "Quick Play" : "Next round", st = streak(), today2 = todayRounds();
       app.innerHTML = `
