@@ -1,0 +1,82 @@
+/* Hard Level / Grammar / Part 2: Past Perfect Continuous */
+(function (E) {
+  var h = E.h, m = h.m, tf = h.tf, f = h.f, c = h.c, cs = h.cs, b = h.b, mt = h.mt, T = h.T;
+  E.parts["grammar-2"] = {
+    learn: [
+      { k: "intro", kick: "What is it?", e: "⏳", h: "The Past Perfect Continuous", p: ["The **Past Perfect Continuous** describes an action that **had been continuing** for some time **before** another moment in the past.", "It focuses on the **activity and its duration** (how long), and it often explains a result we could see at that past moment."], ex: [["I **had been studying** for two hours before my friend arrived.", "The studying started earlier and continued up to his arrival."], ["She was tired because she **had been working** all day.", "The long activity explains why she was tired."]] },
+      { k: "table", kick: "Sentence structure", h: "had been + verb-ing", head: ["Form", "Structure", "Example"], rows: [["Positive", "subject + **had been** + verb-ing", "They **had been waiting** for an hour."], ["Negative", "subject + **hadn't been** + verb-ing", "He **hadn't been sleeping** well."], ["Question", "**Had** + subject + **been** + verb-ing?", "**Had** you **been waiting** long?"], ["Wh- question", "How long **had** + subject + **been** + verb-ing?", "How long **had** she **been living** there?"]], note: "It is the same for all subjects: I / you / he / she / we / they **had been** working." },
+      { k: "timeline", kick: "Picture it", h: "A long action up to a past moment", p: "The action starts earlier and keeps going until (or just before) the past moment.", items: [["4:00 p.m.", "Rashid **started** playing football (the long action begins)."], ["4:00 to 6:00 p.m.", "He **had been playing** for two hours..."], ["6:00 p.m.", "...when it **started** to rain (the past moment: Past Simple)."]], note: "Sentence: Rashid **had been playing** football for two hours when it **started** to rain." },
+      { k: "examples", kick: "When do we use it?", h: "Three main uses", items: [["1. Duration before a past moment: We **had been driving** for five hours when we finally saw the sea.", "how long, up to then"], ["2. A cause we could see in the past: His eyes were red because he **had been crying**.", "the activity explains the result"], ["3. A long action interrupted in the past: I **had been reading** for a while when the lights went out.", "the action was in progress up to the interruption"]] },
+      { k: "table", kick: "Time words", h: "for, since, how long, all day", head: ["Word", "Use", "Example"], rows: [["**for**", "a length of time", "She had been studying **for three hours**."], ["**since**", "a starting point", "They had been living there **since 2015**."], ["**How long...?**", "a question about duration", "**How long** had you been waiting?"], ["**all day / all morning**", "the whole period", "It had been raining **all morning**."]], note: "**For** + period (two weeks, an hour). **Since** + point in time (Monday, 8 a.m., 2019)." },
+      { k: "table", kick: "Compare", h: "Past Perfect or Past Perfect Continuous?", head: ["Past Perfect (had done)", "Past Perfect Continuous (had been doing)"], rows: [["The **result** or completed action", "The **activity** and how long it lasted"], ["She **had written** three emails.", "She **had been writing** emails all morning."], ["(how many: a finished number)", "(how long: the process)"], ["I **had painted** the room. (It was finished.)", "I **had been painting** the room. (There was paint on my clothes; maybe not finished.)"]], note: "Use the Past Perfect with numbers and completed results. Use the continuous for duration and visible effects of an activity." },
+      { k: "table", kick: "Stative verbs", h: "Verbs we do not use in the continuous", head: ["Verb", "Correct", "Not"], rows: [["know", "I **had known** him for years.", "~~had been knowing~~"], ["believe", "She **had believed** the story.", "~~had been believing~~"], ["own / have (possess)", "They **had had** the car since 2010.", "~~had been having the car~~"], ["like / want", "He **had wanted** a bike for ages.", "~~had been wanting~~"]], note: "Stative verbs describe states, not actions, so they take the Past Perfect." },
+      { k: "passage", kick: "In context", h: "A long day", text: "When Nasser finally got home, he was exhausted. He **had been working** at his uncle's shop since seven in the morning, and he **had been standing** for most of the day.\nHis mother noticed his dusty shoes. 'Have you been walking?' she asked. 'Yes,' he said. 'The bus **had broken** down, so I **had been walking** for forty minutes before a neighbour gave me a lift.'", p: "The continuous forms show long activities and explain why Nasser was tired. 'Had broken' is a single completed event." },
+      { k: "steps", kick: "Guided example", h: "Choosing the form step by step", q: "The ground was wet because it ___ (rain) all night.", items: [["Find the past moment.", "The ground **was** wet (Past Simple)."], ["Find the earlier action.", "rain, which happened all night before that"], ["Is it a long activity with a time phrase?", "Yes: **all night** shows duration."], ["Use had been + verb-ing.", "had been raining"]], p: "Answer: The ground was wet because it **had been raining** all night." },
+      { k: "mistakes", h: "Watch out for these", items: [["I had been study for hours.", "I had been **studying** for hours.", "After had been, use verb-ing."], ["She had being working all day.", "She had **been** working all day.", "The form is had **been**, not had being."], ["We had been knowing each other for years.", "We **had known** each other for years.", "Know is a stative verb: use the Past Perfect."], ["They had been waiting since two hours.", "They had been waiting **for** two hours.", "For + period; since + starting point."], ["He had been writing five letters.", "He **had written** five letters.", "With a number of completed things, use the Past Perfect."]] },
+      { k: "tip", h: "Quick tips", items: ["Ask **how long?** If the answer is a duration up to a past moment, use had been + -ing.", "Ask **how many?** If you count finished things, use had + past participle.", "Look for **for, since, all day, how long** as clues.", "Visible effects (tired, wet, dirty, red eyes) often come from a **Past Perfect Continuous** activity."] },
+      { k: "practice", h: "Short practice", p: "Choose or type the answer, then check.", qs: [m("We ___ for an hour when the bus finally arrived.", ["had been waiting", "had waiting", "have been waiting"], "Duration up to a past moment: had been waiting."), f("Her hands were dirty because she ___ (garden). Type the verb.", "had been gardening|'d been gardening", "The activity explains the visible result."), m("They had been living in Sur ___ 2018.", ["since", "for", "from"], "Since + a starting point."), tf("'I had been knowing her for years' is correct.", false, "Know is stative: I had known her for years."), c("He was tired because he had been run.", "He was tired because he had been running.", "Had been + verb-ing.")] }
+    ],
+    tests: [
+      T("Forming the Past Perfect Continuous", "Choose or type the correct form.", [
+        m("She ___ for three hours before she took a break.", ["had been studying", "had been study", "has been studying", "had studying"], "Had been + verb-ing."),
+        m("They ___ well, so they felt tired at school.", ["hadn't been sleeping", "hadn't been sleep", "didn't been sleeping", "weren't been sleeping"], "Negative: hadn't been + verb-ing."),
+        m("___ you been waiting long when the doctor called you?", ["Had", "Did", "Have", "Were"], "Question: Had + subject + been + verb-ing."),
+        m("How long ___ he been working there before he left?", ["had", "did", "has", "was"], "How long + had + subject + been + -ing."),
+        m("Choose the correct form: 'We ___ football for an hour when it started to rain.'", ["had been playing", "had being playing", "had been played", "have been playing"], "Had been + playing."),
+        f("I ___ (run) for twenty minutes when I hurt my ankle. Type the verb.", "had been running|'d been running", "Duration up to a past moment."),
+        f("My father ___ (drive) all night, so he went straight to bed. Type the verb.", "had been driving|'d been driving", "A long activity before a past result."),
+        tf("In the Past Perfect Continuous, the form is the same for all subjects.", true, "I / he / they had been working."),
+        m("Choose the correct short answer: 'Had she been crying?' 'Yes, she ___.'", ["had", "did", "was", "has"], "Short answer with had."),
+        m("The children ___ for hours, so the room was a mess.", ["had been playing", "had been play", "had played for hours already", "were been playing"], "A long activity with a visible result.")
+      ]),
+      T("How Long? Duration in the Past", "Use for, since and the correct tense.", [
+        m("They had been living in Ibri ___ ten years when they moved.", ["for", "since", "during", "ago"], "For + a period of time."),
+        m("He had been learning English ___ he was six.", ["since", "for", "from when ago", "during"], "Since + a starting point."),
+        m("By the time I arrived, she ___ for forty minutes.", ["had been waiting", "waited", "has been waiting", "was waited"], "Duration up to a past moment."),
+        m("It ___ all morning, so the roads were flooded.", ["had been raining", "has been raining", "had rain", "was been raining"], "All morning + visible result."),
+        m("How long ___ you been working on the project before you finished it?", ["had", "have", "did", "were"], "How long had you been...?"),
+        f("We had been driving ___ 6 a.m. Type for or since.", "since", "6 a.m. is a starting point: since."),
+        f("She had been practising the piano ___ two years before the concert. Type for or since.", "for", "Two years is a period: for."),
+        mt("Match each beginning with the best ending.", [["I had been reading for an hour", "when I fell asleep."], ["He was out of breath", "because he had been running."], ["They had been talking since lunch", "and still hadn't finished."], ["The floor was wet", "because someone had been mopping it."]], "Each pair connects a long activity with a past moment or result."),
+        tf("'She had been working there since three years' is correct.", false, "Use for with a period: for three years."),
+        c("We had been waiting since an hour when the shop opened.", "We had been waiting for an hour when the shop opened.", "An hour is a period, so use for.")
+      ]),
+      T("Causes and Visible Results", "Choose the activity that explains the past result.", [
+        m("Her eyes were red because she ___.", ["had been crying", "has been crying", "had cried a tear", "was been crying"], "The long activity explains the red eyes."),
+        m("The grass was wet. It ___.", ["had been raining", "has been raining", "rains", "had been rain"], "The rain explains the wet grass."),
+        m("He had paint on his clothes because he ___ the fence.", ["had been painting", "had painting", "has painted", "was been painting"], "An activity that left visible evidence."),
+        m("We were hungry because we ___ anything since breakfast.", ["hadn't eaten", "hadn't been eating", "didn't eat", "haven't eaten"], "No eating at all is a completed situation: hadn't eaten."),
+        m("Why was Said so tired? He ___ for the marathon all week.", ["had been training", "has been training", "trained already", "had been train"], "All week + an effect: Past Perfect Continuous."),
+        f("The kitchen smelled wonderful because my mother ___ (bake) all afternoon. Type the verb.", "had been baking|'d been baking", "The activity explains the smell."),
+        f("Ali's hands were dirty because he ___ (fix) his bike. Type the verb.", "had been fixing|'d been fixing", "The activity left visible evidence."),
+        tf("'He was sweating because he had been exercising' uses the Past Perfect Continuous to explain a result.", true, "Exercising explains the sweating."),
+        c("She was out of breath because she had been climb the stairs.", "She was out of breath because she had been climbing the stairs.", "Had been + verb-ing."),
+        b("Put the words in order.", "They were tired because they had been walking all day.", "Result + because + had been + verb-ing + time phrase.")
+      ]),
+      T("Simple or Continuous?", "Choose the Past Perfect or the Past Perfect Continuous.", [
+        m("By noon, she ___ five emails.", ["had written", "had been writing", "has written", "was writing"], "A number of finished things: Past Perfect."),
+        m("She ___ emails all morning, so she was bored.", ["had been writing", "had written", "has written", "writes"], "All morning shows the activity and duration."),
+        m("I ___ him for years before we became business partners.", ["had known", "had been knowing", "have known", "was knowing"], "Know is stative: had known."),
+        m("When we arrived, they ___ the whole cake. There was nothing left.", ["had eaten", "had been eating", "were eating", "have eaten"], "The cake was finished: completed result."),
+        m("Which sentence suggests the job might not be finished?", ["He had been repairing the car.", "He had repaired the car.", "He repaired the car.", "He had finished repairing the car."], "The continuous focuses on the activity, not the completion."),
+        f("By the end of the trip, we ___ (visit) six different towns. Type the verb.", "had visited|'d visited", "A completed number: Past Perfect."),
+        f("They ___ (own) the house since 2005 when they decided to sell it. Type the verb.", "had owned|'d owned", "Own is stative: had owned."),
+        tf("'She had been reading three books' is the best way to say she finished three books.", false, "Completed number: She had read three books."),
+        c("We had been believing the rumour until the teacher explained.", "We had believed the rumour until the teacher explained.", "Believe is stative: had believed."),
+        c("He had been scoring three goals by half-time.", "He had scored three goals by half-time.", "A completed number of goals: Past Perfect.")
+      ]),
+      T("Long Actions in a Story: Mixed Challenge", "Read each sentence carefully. Choose, type or correct the answer.", [
+        f("When the plane landed, we ___ (fly) for eleven hours. Type the verb.", "had been flying|'d been flying", "Duration up to the landing."),
+        f("Muna ___ (study) medicine for three years when she decided to change to engineering. Type the verb.", "had been studying|'d been studying", "A long activity up to a past decision."),
+        c("How long had you be waiting when the bus came?", "How long had you been waiting when the bus came?", "How long had + subject + been + -ing."),
+        c("They had been lived in Muscat since 2010.", "They had been living in Muscat since 2010.", "Had been + verb-ing."),
+        c("I was tired because I hadn't been sleep well.", "I was tired because I hadn't been sleeping well.", "Hadn't been + verb-ing."),
+        b("Put the words in order to make a question.", "How long had they been playing before the match stopped?", "How long + had + subject + been + -ing."),
+        b("Put the words in order.", "She had been working there for six years before she left.", "Subject + had been + -ing + for + period."),
+        cs("Correct the capital letter and the comma: because it had been snowing all night the schools were closed.", "Because it had been snowing all night, the schools were closed.", "Capital B, and a comma after the reason clause when it comes first."),
+        m("Choose the correct sentence.", ["The road was blocked because workers had been repairing it all week.", "The road was blocked because workers had been repair it all week.", "The road was blocked because workers have been repairing it all week.", "The road was blocked because workers had repairing it all week."], "Had been + -ing for a long activity before the past moment."),
+        mt("Match each sentence with the correct meaning.", [["She had cleaned the house.", "The job was finished."], ["She had been cleaning the house.", "We focus on the activity; she may not have finished."], ["She had cleaned four rooms.", "We count the completed rooms."], ["She had been cleaning since 8 a.m.", "We say when the activity started."]], "Simple = result or number; continuous = activity and duration.")
+      ])
+    ]
+  };
+})(window.EPZ_HARD);

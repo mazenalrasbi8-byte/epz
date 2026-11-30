@@ -213,6 +213,7 @@ input:focus, textarea:focus { border-color: var(--brand); }
 .ez-card-home small { opacity: .92; font-weight: 700; line-height: 1.35; }
 .ez-card-home .go { background: #FFD83D; color: #2B2300; font-weight: 900; padding: 9px 14px; border-radius: 12px; box-shadow: 0 3px 0 #B9801A; }
 .ez-card-home.md-card { background: linear-gradient(135deg, #C2410C, #7C2D12); } /* epz-patch:medium */
+.ez-card-home.hd-card { background: linear-gradient(135deg, #7E22CE, #3B0764); } /* epz-patch:hard */
 .skill-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
   padding: 16px; border-radius: var(--r); text-decoration: none; color: var(--ink);
@@ -5365,7 +5366,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function recentRounds(n = 6) {
     return state.results.slice(-n).reverse().map((r) => ({
       ...r,
-      title: r.aid === "quick" ? "Quick Play" : bookRoundTitle(r.aid) /* epz-patch:book */ || mediumTitle(r.aid) /* epz-patch:medium */ || getActivity(r.aid)?.title || SKILLS2[r.skill]?.name || "Activity",
+      title: r.aid === "quick" ? "Quick Play" : bookRoundTitle(r.aid) /* epz-patch:book */ || mediumTitle(r.aid) /* epz-patch:medium */ || hardTitle(r.aid) /* epz-patch:hard */ || getActivity(r.aid)?.title || SKILLS2[r.skill]?.name || "Activity",
       skillInfo: r.aid === "quick" ? null : SKILLS2[r.skill] || null
     }));
   }
@@ -7116,8 +7117,29 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       throw mediumReady = null, e;
     }));
   }
+  // epz-patch:hard — the Hard Level course (hard/course.js): a separate copy of the Medium engine with its own pages (#hard), saved progress (state.hard) and test ids (hd-…)
+  var hardReady = null;
+  function hardLoad() {
+    return hardReady || (hardReady = new Promise((ok, bad) => {
+      const s = document.createElement("script");
+      s.src = "hard/course.js?v=1", s.onload = () => {
+        EPZ_HARD.init({
+          get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
+          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
+        }), ok();
+      }, s.onerror = () => bad(new Error("hard")), document.head.appendChild(s);
+    }).catch((e) => {
+      throw hardReady = null, e;
+    }));
+  }
+  function hardCard() {
+    let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.hard && state.hard.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
+    return `<a class="ez-card-home hd-card" href="#hard"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("medal", 24)}</span><span class="tx"><b>Hard Level course</b><small>7 skills · 41 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
+  }
+  // "Hard course · Grammar · Topic 3 · Test 2" for a Hard test in the results history
+  function hardTitle(aid) { let m = /^hd-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Hard course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${m[2]} · Test ${m[3]}` : ""; }
   // which course engine a test belongs to (Easy tests keep going to the Easy engine, exactly as before)
-  var courseEng = (a) => a && a.course && a.course.eng === "medium" ? EPZ_MEDIUM : EPZ_EASY;
+  var courseEng = (a) => a && a.course && a.course.eng === "hard" ? EPZ_HARD : a && a.course && a.course.eng === "medium" ? EPZ_MEDIUM : EPZ_EASY;
   function mediumCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.medium && state.medium.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
     return `<a class="ez-card-home md-card" href="#medium"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("trophy", 24)}</span><span class="tx"><b>Medium Level course</b><small>7 skills · 39 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
@@ -7213,6 +7235,23 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
           location.hash.replace(/^#/, "") === h && play({ act: a2 });
         }).catch(() => {
           toast("Could not load this test. Check your connection.", "error", 4e3), go("medium");
+        });
+        return;
+      }
+    }
+    if (h === "hard" || h.startsWith("hard/")) { /* epz-patch:hard */
+      hardLoad().then(() => EPZ_HARD.route(h)).catch(() => {
+        app.innerHTML = '<section class="block" style="text-align:center;padding:30px 12px"><h2>Hard Level</h2><p>Could not load the course. Check your connection and try again.</p><a class="btn btn-primary" href="#hard">Try again</a></section>';
+      });
+      return;
+    }
+    if (h.startsWith("play-hd-")) { /* epz-patch:hard: a test of the Hard Level course (id hd-skill-part-test) */
+      let m5 = /^hd-([a-z]+)-(\d+)-(\d)$/.exec(h.slice(5));
+      if (m5) {
+        hardLoad().then(() => EPZ_HARD.openTest(m5[1], +m5[2], +m5[3])).then((a2) => {
+          location.hash.replace(/^#/, "") === h && play({ act: a2 });
+        }).catch(() => {
+          toast("Could not load this test. Check your connection.", "error", 4e3), go("hard");
         });
         return;
       }
@@ -7389,14 +7428,14 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
 
     ${homeCard()}
 
-    ${location.hash !== "#skills" ? easyCard() + mediumCard() : ""}
+    ${location.hash !== "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
     <a class="go-skills" href="#skills">
       <span class="gs-shelf" aria-hidden="true">${gradeSkills().map((k) => `<i style="--c:${SKILLS2[k].color}"></i>`).join("")}</span>
       <span class="prog-txt"><b>Practice by skill</b><span>${gradeSkills().length} skills \xB7 ${LEVELS2[lvl].name} level</span></span>
       <span class="prog-go">Open</span>
     </a>
 
-    ${location.hash === "#skills" ? easyCard() + mediumCard() : ""}
+    ${location.hash === "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
     <section class="block skills-block">
       <div class="block-head">
         <h2>Pick a skill</h2>
