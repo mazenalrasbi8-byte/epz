@@ -7431,21 +7431,12 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     ${location.hash !== "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
     <a class="go-skills" href="#skills">
       <span class="gs-shelf" aria-hidden="true">${gradeSkills().map((k) => `<i style="--c:${SKILLS2[k].color}"></i>`).join("")}</span>
-      <span class="prog-txt"><b>Practice by skill</b><span>${gradeSkills().length} skills \xB7 ${LEVELS2[lvl].name} level</span></span>
+      <span class="prog-txt"><b>All courses</b><span>Easy \xB7 Medium \xB7 Hard</span></span>
       <span class="prog-go">Open</span>
     </a>
 
     ${location.hash === "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
-    <section class="block skills-block">
-      <div class="block-head">
-        <h2>Pick a skill</h2>
-        <div class="level-switch" role="radiogroup" aria-label="Level">
-          ${LEVEL_KEYS2.map((k) => `<button type="button" role="radio" aria-checked="${k === lvl}" data-level="${k}">${LEVELS2[k].name}</button>`).join("")}
-        </div>
-      </div>
-      ${sugg ? `<div class="suggest">${icon("award", 20)}<span>You are ready for <b>${LEVELS2[sugg].name}</b>.</span><button class="btn btn-sm btn-primary" data-level="${sugg}">Try ${LEVELS2[sugg].name}</button></div>` : ""}
-      <div class="skill-grid">${tiles2}</div>
-    </section>
+    <!-- epz-patch:courses-only — the old "Pick a skill" grid and level switch were removed (Nov 2026); the Practice tab shows only the Easy, Medium and Hard courses -->
 
     ${rows.length || LIVE2 ? boardHtml(rows) : ""}
 
