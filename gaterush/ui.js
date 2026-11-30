@@ -337,32 +337,58 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
 
   /* =====================================================================  race launcher + results */
-  var stage = null, game = null, racing = false;
+  // runTok changes whenever a race is started or left, so a late step of an older launch (or retry) can never touch a newer one
+  var stage = null, game = null, racing = false, runTok = 0;
+  var loadHtml = function (text) { return '<div class="grx-load"><div class="grx-spin"></div><b>Gate Rush</b><span>' + text + '</span></div>'; };
   ui.startRace = async function (opt) {
-    opt = opt || {}; if (racing) return; racing = true; var h = H(), n = net(), map = GR.maps.fort, practice = !!opt.map;
+    opt = opt || {}; if (racing) return; racing = true; var tok = ++runTok, h = H(), n = net(), map = GR.maps.fort, practice = !!opt.map;
+    disposeGame(); Array.prototype.forEach.call(document.querySelectorAll(".grx-stage"), function (s) { s.remove(); });   // nothing from an older run stays on screen
     stage = document.createElement("div"); stage.className = "grx-stage"; document.body.appendChild(stage); document.body.classList.add("grx-playing");
-    stage.innerHTML = '<div class="grx-load"><div class="grx-spin"></div><b>Gate Rush</b><span>Loading 3D engine…</span></div>';
+    stage.innerHTML = loadHtml("Loading 3D engine…");
     var T;
-    try { T = await h.loadThree(); } catch (e) { exitStage(); h.toast("Could not load the 3D engine. Check your connection.", "error", 4500); return; }
-    if (practice) { try { await loadMapFiles(opt.map); map = GR.maps[opt.map]; } catch (e) { exitStage(); h.toast("Could not load this map. Check your connection.", "error", 4500); return; } }
+    try { T = await h.loadThree(); } catch (e) { if (tok !== runTok) return; exitStage(); h.toast("Could not load the 3D engine. Check your connection.", "error", 4500); return; }
+    if (tok !== runTok) return;
+    if (practice) { try { await loadMapFiles(opt.map); map = GR.maps[opt.map]; } catch (e) { if (tok !== runTok) return; exitStage(); h.toast("Could not load this map. Check your connection.", "error", 4500); return; } }
+    if (tok !== runTok) return;
     var qs = [];
     try { qs = !practice ? n.pick(map.gates) : opt.book ? n.pickLesson(opt.book.u, opt.book.l, map.gates) : await n.pickTopic(opt.topic, map.gates); } catch (e) { qs = []; }
+    if (tok !== runTok) return;
     if (!stage) { racing = false; return; }
     if (qs.length < map.gates) { exitStage(); h.toast("Not enough questions for this map yet.", "error", 4500); return; }
     var runPromise = practice ? null : n.startRun();
+    launch({ T: T, map: map, qs: qs, runPromise: runPromise, opt: opt, tries: 0 });
+  };
+  // start the 3D game; if the phone cannot show it (3D context lost, nothing drawn, an error), throw that game away and build
+  // a fresh one with the same questions and the same race, twice at most, then explain what happened instead of a blank screen
+  function launch(L) {
+    var h = H(), opt = L.opt, practice = !!opt.map, map = L.map, tok = runTok, g = null;
+    var mine = function (fn) { return function () { if (g && game === g && tok === runTok) return fn.apply(null, arguments); }; };
     stage.innerHTML = "";
     try {
       var cfg = h.avatarCfg();
-      game = GR.Game({ T: T, host: h, container: stage, map: map, questions: qs, cfg: cfg, colors: h.colors(cfg), easy: !!opt.easy,
-        onFinish: function (res) { practice ? onPractice(res, opt, map) : onFinish(res, runPromise); },
-        onRestart: function () { disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); ui.startRace(opt); },
-        onExit: function () { exitStage(); } });
-      game.start(); /[?&]grdebug/.test(location.search) && (GR.game = game);
-    } catch (e) { console.error(e); exitStage(); h.toast("Gate Rush could not start on this device.", "error", 4500); }
-  };
+      g = GR.Game({ T: L.T, host: h, container: stage, map: map, questions: L.qs, cfg: cfg, colors: h.colors(cfg), easy: !!opt.easy,
+        onFinish: mine(function (res) { practice ? onPractice(res, opt, map) : onFinish(res, L.runPromise); }),
+        onRestart: mine(function () { disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); ui.startRace(opt); }),
+        onExit: mine(function () { exitStage(); }),
+        onFail: mine(function (why) { retry(why); }) });
+      game = g; g.start(); /[?&]grdebug/.test(location.search) && (GR.game = g);
+    } catch (e) { console.error(e); if (g) game = g; retry("start"); }
+    function retry(why) {
+      disposeGame(); if (tok !== runTok || !stage) return;
+      if (L.tries >= 2) { failBox(L); return; }
+      stage.innerHTML = loadHtml("Starting the 3D view again…");
+      setTimeout(function () { if (tok !== runTok || !stage) return; L.tries++; launch(L); }, 700);   // a moment for the phone to free the old 3D view
+    }
+  }
+  function failBox(L) {
+    stage.innerHTML = '<div class="grx-results"><div class="grx-res"><h2>Gate Rush</h2><div class="grx-rank">This phone could not show the 3D course right now. Close other apps or browser tabs, then try again.</div>' +
+      '<div class="grx-acts"><button class="grx-btn pri" id="gr-retry" type="button">Try again</button><button class="grx-btn" id="gr-back" type="button">Back</button></div></div></div>';
+    stage.querySelector("#gr-retry").addEventListener("click", function () { L.tries = 0; launch(L); });
+    stage.querySelector("#gr-back").addEventListener("click", function () { exitStage(); });
+  }
   function disposeGame() { try { game && game.dispose(); } catch (e) {} game = null; }
   function exitStage() {
-    disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
+    runTok++; disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
     var h = H(); if (h.app.dataset.tab === "gaterush" || location.hash === "#gaterush") { h.app.dataset.tab = "gaterush"; draw(); ui.mount && net().sync().then(function () { h.app.dataset.tab === "gaterush" && draw(); }); }
   }
   function onPractice(res, opt, map) {
