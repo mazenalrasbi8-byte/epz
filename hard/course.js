@@ -18,7 +18,7 @@
     { k: "correction", parts: ["Advanced Grammar Errors", "Word Choice and Usage", "Sentence Logic and Clarity", "Complex Punctuation", "Editing and Proofreading Paragraphs"] }
   ];
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
-  E.READY = { grammar: true };
+  E.READY = { grammar: true, vocabulary: true };
   E.TESTS = TESTS; E.QS = QS;
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
