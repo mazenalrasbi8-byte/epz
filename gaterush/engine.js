@@ -11,7 +11,9 @@
   // wrong door: about 2 units of backward stagger, control back after 0.35 s
   var KNOCK_V = 7, STG_T = 0.5;
   var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
-  var damp = function (a, b, k, dt) { return a + (b - a) * (1 - Math.exp(-k * dt)); };
+  // dt is never negative here (see frame()), and a value that is not a number snaps to the target: one bad frame can no
+  // longer turn the camera into NaN for the rest of the race (that was the "empty world" bug)
+  var damp = function (a, b, k, dt) { if (!isFinite(a)) return b; return dt > 0 ? a + (b - a) * (1 - Math.exp(-k * dt)) : a; };
   var toward = function (a, b, d) { return a < b ? Math.min(a + d, b) : Math.max(a - d, b); };
   var smooth = function (x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   var angDiff = function (a, b) { var d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -69,6 +71,9 @@
       { dpr: Math.min(window.devicePixelRatio || 1, 2), shadow: 2048, parts: 1, fog: [70, 260] }
     ];
     var renderer = new T.WebGLRenderer({ antialias: !mobile, alpha: false, powerPreference: "high-performance" });
+    // a phone that is short of graphics memory can hand out a context that is already lost: stop here so the launcher retries
+    var gl = renderer.getContext();
+    if (!gl || gl.isContextLost()) { try { renderer.dispose(); renderer.forceContextLoss(); } catch (e) {} throw new Error("Gate Rush: WebGL context lost at start"); }
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
     var canvas = renderer.domElement; canvas.className = "grx-canvas"; el.appendChild(canvas);
     var scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, 0.3, 420);
@@ -87,7 +92,9 @@
       }
       scene.fog.near = c.fog[0] * FOGK; scene.fog.far = c.fog[1] * FOGK;
     }
+    var sizeW = -1, sizeH = -1;
     function resize() {
+      sizeW = el.clientWidth; sizeH = el.clientHeight;
       var w = Math.max(2, el.clientWidth), h = Math.max(2, el.clientHeight); renderer.setSize(w, h, false);
       var asp = w / h; camera.aspect = asp; camera.fov = clamp(2 * Math.atan(Math.tan(0.78) / asp) * 180 / Math.PI, 56, 84); camera.updateProjectionMatrix();
       view.asp = asp;
@@ -690,11 +697,84 @@
     function resumeGame() { if (!pausedFrom) return; state = pausedFrom; pausedFrom = null; last = performance.now(); pauseEl && pauseEl.remove(); pauseEl = null; }
     on(document, "visibilitychange", function () { if (document.hidden) togglePause(true); });
 
+    /* ---------- health checks: the world is really on screen, the 3D context is alive ---------- */
+    // hold: null = playing, "verify" = draw a frame and check it before the course starts (or after the 3D view comes back),
+    // "lost" = the phone took the 3D context away. While held nothing moves, so the timer never runs over an empty world.
+    var hold = "verify", holdT = 0, failed = false, errs = 0, ctxT = 0, waitEl = null;
+    function fin3(v) { return isFinite(v.x) && isFinite(v.y) && isFinite(v.z); }
+    function showWait(text) {
+      if (waitEl) return; waitEl = document.createElement("div"); waitEl.className = "grx-load";
+      waitEl.innerHTML = '<div class="grx-spin"></div><b>Gate Rush</b><span>' + text + '</span>'; hud.appendChild(waitEl);
+    }
+    function hideWait() { if (waitEl) { waitEl.remove(); waitEl = null; } }
+    function fail(why, err) {
+      if (failed || disposed) return; failed = true;
+      try { console.warn("Gate Rush: the 3D view could not be shown (" + why + "), starting it again", err || ""); } catch (e) {}
+      setTimeout(function () { if (!disposed && o.onFail) o.onFail(why); }, 0);
+    }
+    function loseContext() {
+      if (hold === "lost" || disposed) return; hold = "lost"; holdT = 0; keys = {}; joy.x = joy.y = 0; jumpHeld = false;
+      showWait("Restoring the 3D view…");
+    }
+    on(canvas, "webglcontextlost", loseContext);   // three.js has already called preventDefault, so the browser may give it back
+    on(canvas, "webglcontextrestored", function () { if (hold === "lost") { hold = "verify"; holdT = 0; } });
+    // draw one frame and read a few pixels back: if they are all the same colour, nothing but the sky was drawn
+    function frameOk() {
+      if (gl.isContextLost() || !fin3(camera.position) || !fin3(p)) return false;
+      var w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; if (w < 4 || h < 4) return false;
+      try {
+        var px = new Uint8Array(4), first = null, same = true, pts = [0.2, 0.5, 0.8];
+        for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) {
+          gl.readPixels(Math.floor(w * pts[i]), Math.floor(h * pts[j]), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          if (!first) first = [px[0], px[1], px[2]]; else if (Math.abs(px[0] - first[0]) + Math.abs(px[1] - first[1]) + Math.abs(px[2] - first[2]) > 6) same = false;
+        }
+        return !same;
+      } catch (e) { return true; }   // cannot read pixels on this device: the other checks passed, so carry on
+    }
+    function holdFrame(raw) {
+      if (hold === "lost") {
+        if (!gl.isContextLost()) { hold = "verify"; holdT = 0; }
+        else { if (!document.hidden) holdT += raw; if (holdT > 4) fail("context lost"); return; }
+      }
+      holdT += raw;
+      try {
+        if (state === "intro") updateCamera(1 / 60);
+        av.root.position.set(p.x, p.y - PH, p.z); av.root.rotation.y = p.face;
+        renderer.setRenderTarget(null); renderer.render(scene, camera);
+        if (frameOk()) {
+          hold = null; holdT = 0; hideWait();
+          if (elLoad.isConnected && !elLoad.classList.contains("done")) { elLoad.classList.add("done"); timers.push(setTimeout(function () { elLoad.remove(); }, 500)); }
+          return;
+        }
+      } catch (e) { if (holdT > 2.5) fail("render error", e); return; }
+      if (holdT > 2.5) fail(gl.isContextLost() ? "context lost" : "blank frame");
+    }
+    // during play: put back anything that stopped being a number, and notice a lost context even if the event was missed
+    var cam0 = { x: 0, y: 6, z: 12, ly: 1, lx: 0, dist: 10.5, hgt: 5.6, ahead: 8 };
+    function watchdog(raw) {
+      if (!fin3(p) || !isFinite(p.vx + p.vy + p.vz)) {
+        var cp = checkpoints[Math.max(0, p.cp)] || startPos; p.x = cp.x || 0; p.y = cp.y + PH + 0.3; p.z = cp.z; p.vx = p.vy = p.vz = 0; p.gs = null; p.grounded = false; camSnap = true;
+      }
+      if (!fin3(camera.position) || !isFinite(cam.x + cam.ly + cam.lx + cam.dist + cam.hgt + cam.ahead)) {
+        Object.assign(cam, cam0); camSnap = true; updateCamera(1 / 60);
+      }
+      ctxT += raw; if (ctxT > 1) { ctxT = 0; if (gl.isContextLost()) loseContext(); }
+    }
+
     /* ---------- main loop ---------- */
     var last = 0, fpsAcc = 0, fpsN = 0, fpsT = 0, qLock = 0, tick = 0, coinT = 0;
     function frame(now) {
       if (disposed) return; raf = requestAnimationFrame(frame);
-      var raw = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; var dt = Math.min(raw, 1 / 20);
+      // the frame time a phone hands over can be older than the moment the race started (it was busy building the course):
+      // a negative step used to throw the camera to NaN. Time never runs backwards here.
+      var raw = (now - last) / 1000; raw = raw > 0 ? Math.min(0.1, raw) : 0; if (now > last) last = now; var dt = Math.min(raw, 1 / 20);
+      if (el.clientWidth !== sizeW || el.clientHeight !== sizeH) resize();
+      if (hold) { holdFrame(raw); return; }
+      try { step(raw, dt); renderer.render(scene, camera); errs = 0; }
+      catch (e) { if (++errs > 8) fail("error", e); return; }
+      watchdog(raw);
+    }
+    function step(raw, dt) {
       // adaptive quality: drop one step if the last 1.5 s averaged under ~42 fps
       if (state === "race" || state === "count") { fpsAcc += raw; fpsN++; fpsT += raw; if (fpsT > 1.6) { var avg = fpsAcc / fpsN; if (avg > 0.024 && Q > 0 && qLock <= 0) { applyQuality(Q - 1); qLock = 3; } qLock -= fpsT; fpsAcc = fpsN = fpsT = 0; } }
       if (state !== "paused" && state !== "load") {
@@ -725,21 +805,22 @@
         if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) elBanner.hidden = true; }
         if (fadeDir) { fade = clamp(fade + fadeDir * dt * 2.2, 0, 1); elFade.style.opacity = fade; if (fade <= 0 || fade >= 1) fadeDir = 0; }
       }
-      renderer.render(scene, camera);
     }
 
     /* ---------- start ---------- */
+    var started = false;
     function start() {
+      if (started || disposed) return; started = true;
       applyQuality(Q); resize(); buildWorld(); buildProgress(); showTouch();
       p.x = startPos.x; p.y = startPos.y + PH + 0.05; p.z = startPos.z; p.cp = -1; p.face = Math.PI; camSnap = true;
       elMe.innerHTML = ""; renderer.compile(scene, camera);
       // warm up one frame so the first race frame is smooth
       for (var i = 0; i < 4; i++) simStep(1 / 60);
-      setState("intro"); last = performance.now(); raf = requestAnimationFrame(frame);
-      timers.push(setTimeout(function () { elLoad.classList.add("done"); timers.push(setTimeout(function () { elLoad.remove(); }, 500)); }, 250));
+      // the loading screen stays up (and the clock stays at zero) until a frame of the course has really been drawn
+      setState("intro"); hold = "verify"; holdT = 0; last = performance.now(); raf = requestAnimationFrame(frame);
     }
     function dispose() {
-      if (disposed) return; disposed = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout);
+      if (disposed) return; disposed = true; cancelAnimationFrame(raf); raf = 0; timers.forEach(clearTimeout); timers.length = 0;
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
       try { av.dispose(); } catch (e) {} geos.forEach(function (g) { g.dispose(); }); texs.forEach(function (t) { t.dispose(); }); Object.keys(mats).forEach(function (k) { try { mats[k].dispose(); } catch (e) {} });
       scene.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (x) { x.map && x.map.dispose(); x.dispose(); }); });
@@ -747,6 +828,6 @@
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} sfx.close();
       canvas.remove(); hud.remove();
     }
-    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
+    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, B: B, get Q() { return Q; }, get hold() { return hold; }, get finishF() { return finishF; }, setState: setState } };
   };
 })();
