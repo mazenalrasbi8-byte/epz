@@ -7087,15 +7087,19 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     return n;
   }
 
+  // epz-patch:courses-foot — the same footer as the Home and Practice tabs, shown on the course, skill and topic pages of the Easy, Medium and Hard courses
+  function courseFoot() {
+    return `<footer class="foot"><b>English Practice Zone</b> by ${esc(TEACHER_NAME)}<br>Qutiba bin Muslim Boys School (9‑12)<br>Your progress is saved on this phone.</footer>`;
+  }
   // epz-patch:easy — the Easy Level course (easy/course.js, loaded only when a student opens it; each Part's data loads when that Part opens)
   var easyReady = null;
   function easyLoad() {
     return easyReady || (easyReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "easy/course.js?v=1", s.onload = () => {
+      s.src = "easy/course.js?v=2", s.onload = () => {
         EPZ_EASY.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
-          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
+          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
         }), ok();
       }, s.onerror = () => bad(new Error("easy")), document.head.appendChild(s);
     }).catch((e) => {
@@ -7107,10 +7111,10 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function mediumLoad() {
     return mediumReady || (mediumReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "medium/course.js?v=7", s.onload = () => {
+      s.src = "medium/course.js?v=8", s.onload = () => {
         EPZ_MEDIUM.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
-          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
+          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
         }), ok();
       }, s.onerror = () => bad(new Error("medium")), document.head.appendChild(s);
     }).catch((e) => {
@@ -7122,10 +7126,10 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function hardLoad() {
     return hardReady || (hardReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "hard/course.js?v=7", s.onload = () => {
+      s.src = "hard/course.js?v=8", s.onload = () => {
         EPZ_HARD.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
-          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx)
+          state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
         }), ok();
       }, s.onerror = () => bad(new Error("hard")), document.head.appendChild(s);
     }).catch((e) => {

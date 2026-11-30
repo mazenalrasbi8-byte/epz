@@ -160,6 +160,7 @@ mark.ez-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
 
   /* ---------------------------------------------------------------- screens */
   var app = function () { return H.app; };
+  var foot = function () { return H.foot ? H.foot() : ""; };   // the site footer (teacher, school), shown on the course, skill and topic pages
   function top(title, backHash, backLabel) {
     return '<header class="top ez-top"><a class="icon-btn" href="#' + backHash + '" aria-label="' + esc(backLabel || "Back") + '">' + H.icon("back", 24) + '</a><h1>' + esc(title) + '</h1><span class="icon-btn" aria-hidden="true"></span></header>';
   }
@@ -196,7 +197,7 @@ mark.ez-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
         var sk = H.SKILLS2[S.k], ready = !!E.READY[S.k];
         return '<details class="ez-all" style="--c:' + sk.color + '"' + (ready && si === 0 ? " open" : "") + '><summary><span class="skill-ic" style="background:' + sk.color + ';color:#fff">' + H.icon(sk.icon, 18) + '</span><b>' + esc(sk.name) + '</b><span class="ez-chip">' + plural(S.parts.length, "topic") + '</span></summary><div class="ez-topics">' + S.parts.map(function (name, i) { return topicRow(S.k, i + 1, name, ready); }).join("") + '</div></details>';
       }).join("") +
-      (weak.length ? '<h2 class="ez-h">Practise these again</h2><div class="ez-weak">' + weak.map(function (w) { return '<a href="#easy/' + w.sk + '/' + w.n + '"><span>' + esc(H.SKILLS2[w.sk].name) + ' · ' + esc(w.name) + '</span><b>' + w.avg + '%</b></a>'; }).join("") + '</div>' : "") + '</div>';
+      (weak.length ? '<h2 class="ez-h">Practise these again</h2><div class="ez-weak">' + weak.map(function (w) { return '<a href="#easy/' + w.sk + '/' + w.n + '"><span>' + esc(H.SKILLS2[w.sk].name) + ' · ' + esc(w.name) + '</span><b>' + w.avg + '%</b></a>'; }).join("") + '</div>' : "") + foot() + '</div>';
   }
   function weakAreas() {
     var out = [];
@@ -219,7 +220,7 @@ mark.ez-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
     app().innerHTML = '<div class="ez" style="--c:' + meta.color + '">' + top(meta.name, "easy", "Back to Easy Level") +
       '<section class="ez-hero" style="background:linear-gradient(135deg,' + meta.color + ',color-mix(in srgb,' + meta.color + ' 60%,#17224D))"><h2>' + esc(meta.name) + '</h2><p>' + plural(st.parts, "topic") + ' · ' + st.tests + ' tests. Study the Learn page, then take the 5 tests.</p><div class="ez-bar"><span style="width:' + pc + '%"></span></div>' +
       '<div class="ez-stats"><div><b>' + st.done + '</b><span>of ' + st.tests + ' tests</span></div><div><b>' + st.learned + '</b><span>of ' + st.parts + ' Learn</span></div><div><b>' + st.partsDone + '</b><span>topics done</span></div><div><b>' + (st.done ? st.avg + "%" : "–") + '</b><span>average</span></div></div></section>' +
-      '<h2 class="ez-h">Topics</h2><div class="ez-topics">' + S.parts.map(function (name, i) { return topicRow(sk, i + 1, name, true); }).join("") + '</div></div>';
+      '<h2 class="ez-h">Topics</h2><div class="ez-topics">' + S.parts.map(function (name, i) { return topicRow(sk, i + 1, name, true); }).join("") + '</div>' + foot() + '</div>';
   }
 
   function partScreen(sk, n) {
@@ -235,7 +236,7 @@ mark.ez-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
           var t = i + 1, r = tRec(sk, n, t);
           return '<div class="ez-test"><div><b>Test ' + t + ': ' + esc(T.title) + '</b><small>' + esc(T.instructions) + '</small>' + (r && r.n ? '<small>Best ' + r.b * 10 + '% · last ' + r.l * 10 + '% · ' + plural(r.n, "try") + '</small>' : '<small>Not tried yet</small>') + '</div><a class="btn ' + (r && r.n ? "btn-ghost" : "btn-primary") + ' btn-sm" href="#play-' + testId(sk, n, t) + '">' + (r && r.n ? "Again" : "Start") + '</a></div>';
         }).join("") +
-        '<div class="ez-link">' + (prev ? '<a href="#easy/' + sk + '/' + prev + '">‹ Previous topic</a>' : "") + '<a href="#easy/' + sk + '">Return to ' + esc(meta.name) + '</a>' + (next ? '<a href="#easy/' + sk + '/' + next + '">Next topic ›</a>' : "") + '</div></div>';
+        '<div class="ez-link">' + (prev ? '<a href="#easy/' + sk + '/' + prev + '">‹ Previous topic</a>' : "") + '<a href="#easy/' + sk + '">Return to ' + esc(meta.name) + '</a>' + (next ? '<a href="#easy/' + sk + '/' + next + '">Next topic ›</a>' : "") + '</div>' + foot() + '</div>';
       if (/\/tests$/.test(location.hash)) { var tg = app().querySelector('#ez-tests'); tg && setTimeout(function () { tg.scrollIntoView({ block: 'start' }); }, 60); }
     }).catch(function () { app().innerHTML = '<div class="ez">' + top(name, "easy/" + sk) + '<section class="block" style="text-align:center"><p>Could not load this topic. Check your connection.</p><a class="btn btn-primary" href="#easy/' + sk + '/' + n + '">Try again</a></section></div>'; });
   }
