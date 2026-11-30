@@ -6243,7 +6243,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function drawTabs(h) {
     let nav = document.getElementById("tabbar");
     if (!nav) return;
-    let show = !!(me().name && me().grade) && h !== "setup", tab = h === "book" ? "book" /* epz-patch:book */ : h === "skills" || h === "quick" || h.startsWith("easy") || h.startsWith("play-") ? "skills" : h === "ranking" ? "ranking" : h === "gaterush" || h === "duel" ? "gaterush" : h === "dashboard" ? "dashboard" : h === "word" || h === "words" || h.startsWith("word/") ? "word" : "home";
+    let show = !!(me().name && me().grade) && h !== "setup", tab = h === "book" ? "book" /* epz-patch:book */ : h === "skills" || h === "quick" || /^(easy|medium|hard|practice)(\/|$)/.test(h) || h.startsWith("play-") ? "skills" : h === "ranking" ? "ranking" : h === "gaterush" || h === "duel" ? "gaterush" : h === "dashboard" ? "dashboard" : h === "word" || h === "words" || h.startsWith("word/") ? "word" : "home";
     nav.hidden = !show, document.body.classList.toggle("has-nav", show), nav.innerHTML = `<div class="tabbar-in">${bookTabs().map(([id, label, ic]) => `<a class="tab" href="#${id}"${id === tab ? ' aria-current="page"' : ""}><span class="tab-ic">${icon(ic, 22)}</span><span>${label}</span></a>`).join("")}</div>`;
   }
   // ============================================================ epz-patch:gaterush — Gate Rush replaces the Challenge tab (the card duel was removed; #duel opens Gate Rush)
@@ -7096,7 +7096,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function easyLoad() {
     return easyReady || (easyReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "easy/course.js?v=2", s.onload = () => {
+      s.src = "easy/course.js?v=3", s.onload = () => {
         EPZ_EASY.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7111,7 +7111,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function mediumLoad() {
     return mediumReady || (mediumReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "medium/course.js?v=8", s.onload = () => {
+      s.src = "medium/course.js?v=9", s.onload = () => {
         EPZ_MEDIUM.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7126,7 +7126,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function hardLoad() {
     return hardReady || (hardReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "hard/course.js?v=8", s.onload = () => {
+      s.src = "hard/course.js?v=9", s.onload = () => {
         EPZ_HARD.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7143,6 +7143,23 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   // "Hard course · Grammar · Topic 3 · Test 2" for a Hard test in the results history
   function hardTitle(aid) { let m = /^hd-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Hard course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${m[2]} · Test ${m[3]}` : ""; }
   // which course engine a test belongs to (Easy tests keep going to the Easy engine, exactly as before)
+  // epz-patch:practice — the Practice pages (practice.js): one shared layout for Easy, Medium and Hard; the engines supply data, Learn and tests
+  var practiceReady = null;
+  function practiceLoad() {
+    return practiceReady || (practiceReady = new Promise((ok, bad) => {
+      const s = document.createElement("script");
+      s.src = "practice.js?v=1", s.onload = () => {
+        EPZ_PRACTICE.init({
+          get app() { return app; }, icon: (...a) => icon(...a), SKILLS2, foot: () => courseFoot(),
+          topbar: () => `<header class="top"><div class="brand"><span class="logo-mark" aria-hidden="true">E</span><span>English Practice Zone</span></div><span class="duo-chips">${duoChips()}<a class="pts-chip" href="#dashboard" aria-label="${fmtNum(totalPoints())} points. Open my dashboard">${icon("star", 16)}<b>${fmtNum(totalPoints())}</b></a></span></header>`,
+          level: () => me().level, setLevel: (l) => setLevel(l),
+          eng: (lv) => lv === "hard" ? hardLoad().then(() => EPZ_HARD) : lv === "medium" ? mediumLoad().then(() => EPZ_MEDIUM) : easyLoad().then(() => EPZ_EASY)
+        }), ok();
+      }, s.onerror = () => bad(new Error("practice")), document.head.appendChild(s);
+    }).catch((e) => {
+      throw practiceReady = null, e;
+    }));
+  }
   var courseEng = (a) => a && a.course && a.course.eng === "hard" ? EPZ_HARD : a && a.course && a.course.eng === "medium" ? EPZ_MEDIUM : EPZ_EASY;
   function mediumCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.medium && state.medium.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
@@ -7207,6 +7224,16 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     }
     if (h === "dashboard") {
       dashboard();
+      return;
+    }
+    if (h === "skills" || h === "practice" || h.startsWith("practice/")) { /* epz-patch:practice — the unified Practice pages (practice.js) */
+      practiceLoad().then(() => EPZ_PRACTICE.route(h)).catch(() => {
+        app.innerHTML = '<section class="block" style="text-align:center;padding:30px 12px"><h2>Practice</h2><p>Could not load the Practice page. Check your connection and try again.</p><a class="btn btn-primary" href="#skills">Try again</a></section>';
+      });
+      return;
+    }
+    if (/^(easy|medium|hard)(\/|$)/.test(h) && h.split("/")[1] !== "learn") { /* epz-patch:practice: old course pages → the new Practice pages (Learn screens stay in the engines) */
+      practiceLoad().then(() => location.replace("#" + EPZ_PRACTICE.redirect(h))).catch(() => go("skills"));
       return;
     }
     if (h === "easy" || h.startsWith("easy/")) { /* epz-patch:easy */
@@ -7432,14 +7459,12 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
 
     ${homeCard()}
 
-    ${location.hash !== "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
-    <a class="go-skills" href="#skills">
+    <a class="go-skills" href="#skills"> <!-- epz-patch:practice: the three course cards were replaced by the unified Practice page -->
       <span class="gs-shelf" aria-hidden="true">${gradeSkills().map((k) => `<i style="--c:${SKILLS2[k].color}"></i>`).join("")}</span>
-      <span class="prog-txt"><b>All courses</b><span>Easy \xB7 Medium \xB7 Hard</span></span>
+      <span class="prog-txt"><b>Practice</b><span>7 skills \xB7 Easy, Medium and Hard</span></span>
       <span class="prog-go">Open</span>
     </a>
 
-    ${location.hash === "#skills" ? easyCard() + mediumCard() + hardCard() : ""}
     <!-- epz-patch:courses-only — the old "Pick a skill" grid and level switch were removed (Nov 2026); the Practice tab shows only the Easy, Medium and Hard courses -->
 
     ${rows.length || LIVE2 ? boardHtml(rows) : ""}
@@ -7474,7 +7499,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   }
   function redrawIf(view) {
     let h = location.hash.replace(/^#/, "");
-    if (view === "home" && (!h || h === "home" || h === "skills" || h === "ranking") && me().name) {
+    if (view === "home" && (!h || h === "home" || h === "ranking") && me().name) { /* epz-patch:practice: #skills is the Practice page now, drawn by practice.js */
       let y = window.scrollY;
       home({ noSync: !0 }), window.scrollTo(0, y);
     }

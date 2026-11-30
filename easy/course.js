@@ -47,6 +47,8 @@
   var partId = function (sk, n) { return sk + "-" + n; };
   var testId = function (sk, n, t) { return "ez-" + sk + "-" + n + "-" + t; };
   E.testId = testId;
+  // one Part's progress for the Practice pages (practice.js): Learn step/done, tests done, average, and each test's best / last score and tries
+  E.stats = function (sk, n) { var ps = partStats(sk, n), t = []; for (var i = 1; i <= TESTS; i++) { var r = tRec(sk, n, i); t.push(r && r.n ? { best: r.b, last: r.l, tries: r.n } : null); } ps.tests = t; return ps; };
 
   /* ---------------------------------------------------------------- progress: kept per grade + class in state.easy (never touches results, points or other state) */
   function profileKey() {
