@@ -18,7 +18,7 @@
     { k: "correction", parts: ["Advanced Grammar Errors", "Word Choice and Usage", "Sentence Logic and Clarity", "Complex Punctuation", "Editing and Proofreading Paragraphs"] }
   ];
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
-  E.READY = { grammar: true };
+  E.READY = { grammar: true, vocabulary: true, reading: true, listening: true, building: true, scramble: true, correction: true };
   E.TESTS = TESTS; E.QS = QS;
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
@@ -275,7 +275,7 @@ mark.hd-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
     if (k === "passage") return '<span class="hd-kick">' + esc(c.kick || "Read") + '</span>' + h + '<div class="hd-pass">' + String(c.text).split("\n").map(function (l) { return l ? '<p>' + hl(l) + '</p>' : ""; }).join("") + '</div>' + (c.p ? '<p>' + hl(c.p) + '</p>' : "");
     if (k === "steps") return '<span class="hd-kick">' + esc(c.kick || "Guided example") + '</span>' + h + (c.q ? '<div class="hd-qbox"><small>Question</small><b>' + hl(c.q) + '</b></div>' : "") + '<ol class="hd-steps-l">' + c.items.map(function (i) { return '<li><b>' + hl(i[0]) + '</b><span>' + hl(i[1]) + '</span></li>'; }).join("") + '</ol>' + (c.p ? '<p>' + hl(c.p) + '</p>' : "");    if (k === "mistakes") return '<span class="hd-kick">Common mistakes</span>' + h + '<div class="hd-mis">' + c.items.map(function (i) { return '<div><div class="no">' + esc(i[0]) + '</div><div class="yes">' + hl(i[1]) + '</div>' + (i[2] ? '<small>' + hl(i[2]) + '</small>' : "") + '</div>'; }).join("") + '</div>';
     if (k === "words") return '<span class="hd-kick">' + esc(c.kick || "Words") + '</span>' + h + '<div class="hd-words">' + c.items.map(function (w, i) { return '<div class="hd-word"><span class="em">' + (w[0] || "") + '</span><b>' + esc(w[1]) + '</b><span class="say">' + esc(w[3] || "") + '</span><small>' + esc(w[2]) + '</small>' + (w[4] ? '<small>' + hl(w[4]) + '</small>' : "") + '<button type="button" class="btn btn-ghost btn-sm" data-say="' + i + '">' + H.icon("volume", 14) + ' Hear it</button></div>'; }).join("") + '</div>';
-    if (k === "listen") return '<span class="hd-kick">' + esc(c.kick || "Listen") + '</span>' + h + '<p>' + hl(c.p || "Listen, then answer. You can play it again.") + '</p><div class="audio-box"><span class="audio-ic">' + H.icon("listening", 24) + '</span><span class="audio-txt"><b>Listen first</b><span>Play it as many times as you like.</span></span><button class="btn btn-primary" type="button" data-lplay="0.92">' + H.icon("volume", 18) + ' Play</button><button class="btn btn-ghost" type="button" data-lplay="0.7">' + H.icon("slow", 18) + ' Slow</button></div><p class="hd-vnote" hidden></p><div class="hd-prac" id="hd-prac"></div><div class="hd-reveal" id="hd-reveal" hidden><b>What you heard</b>' + String(c.script).split("\n").map(function (l) { return '<p>' + esc(l) + '</p>'; }).join("") + '</div>';
+    if (k === "listen") return '<span class="hd-kick">' + esc(c.kick || "Listen") + '</span>' + h + '<p>' + hl(c.p || "Listen, then answer. You can play it again.") + '</p><div class="audio-box"><span class="audio-ic">' + H.icon("listening", 24) + '</span><span class="audio-txt"><b>Listen first</b><span>Play it as many times as you like.</span></span><button class="btn btn-primary" type="button" data-lplay="0.92">' + H.icon("volume", 18) + ' Play</button><button class="btn btn-ghost" type="button" data-lplay="0.7">' + H.icon("slow", 18) + ' Slow</button></div><p class="hd-vnote" hidden></p><div class="hd-prac" id="hd-prac"></div><div class="hd-reveal" id="hd-reveal" hidden><b>What you heard</b>' + String(E.cleanScript(c.script)).split("\n").map(function (l) { return '<p>' + esc(l) + '</p>'; }).join("") + '</div>';
     if (k === "practice") return '<span class="hd-kick">Try it</span>' + h + '<p>' + esc(c.p || "Answer these quick questions.") + '</p>' + (c.text ? '<div class="hd-pass">' + String(c.text).split("\n").map(function (l) { return l ? '<p>' + hl(l) + '</p>' : ""; }).join("") + '</div>' : "") + '<div class="hd-prac" id="hd-prac"></div>';
     return '<p>' + hl(c.p || "") + '</p>';
   }
@@ -284,7 +284,7 @@ mark.hd-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
   function mountCard(c) {
     var root = app().querySelector("#hd-card");
     root.querySelectorAll("[data-say]").forEach(function (b) { b.addEventListener("click", function () { H.speak(c.items[+b.dataset.say][1], 0.85); }); });
-    if (c.k === "listen") { root.querySelectorAll("[data-lplay]").forEach(function (b) { b.addEventListener("click", function () { E.speak(c.script, +b.dataset.lplay); }); }); E.voiceCheck(root.querySelector(".hd-vnote")); }
+    if (c.k === "listen") { root.querySelectorAll("[data-lplay]").forEach(function (b) { b.addEventListener("click", function () { E.speak(c.script, +b.dataset.lplay); }); }); E.voiceCheck(root.querySelector(".hd-vnote")); E.accentNote(root.querySelector(".hd-vnote"), c.script); }
     if (c.k !== "practice" && c.k !== "listen") return;
     var box = root.querySelector("#hd-prac"), qs = c.qs, i = 0, right = 0;
     function one() {
@@ -331,18 +331,42 @@ mark.hd-hl{background:#FFE9A8;color:inherit;padding:0 4px;border-radius:5px;font
 
   /* ---------------------------------------------------------------- audio: the phone's own English voice (free, no files). "Name: words" lines are read in a different voice or pitch for each speaker. */
   E.voices = function () { try { return window.speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); }); } catch (e) { return []; } };
+  // Hard only: a speaker can ask for an accent with a tag, "Emma [en-AU]: words". The phone's voice for that accent is used when it has one;
+  // if not, another English voice reads the line and the student is told once (the questions never depend on hearing the accent).
+  E.ACCENTS = { "en-GB": "British", "en-US": "American", "en-AU": "Australian", "en-IN": "Indian", "en-IE": "Irish", "en-ZA": "South African" };
+  var LINE = /^([A-Z][A-Za-z.' ]{0,18})(?:\s*\[(en-[A-Za-z]{2})\])?:\s*(.+)$/;
+  var langOf = function (v) { return String(v.lang || "").replace("_", "-").toLowerCase(); };
+  E.voiceFor = function (accent) { var a = String(accent).toLowerCase(); return E.voices().filter(function (v) { return langOf(v) === a || langOf(v).indexOf(a) === 0; })[0] || null; };
+  E.accentsIn = function (text) { var out = []; String(text).split(/\n+/).forEach(function (l) { var m = LINE.exec(l.trim()); m && m[2] && out.indexOf(m[2]) < 0 && out.push(m[2]); }); return out; };
+  // the script as students read it after listening: "Emma (Australian): ..." instead of the tag
+  E.cleanScript = function (text) { return String(text).replace(/^([A-Z][A-Za-z.' ]{0,18})\s*\[(en-[A-Za-z]{2})\]:/gm, function (_, n, a) { return n.trim() + " (" + (E.ACCENTS[a] || a) + "):"; }); };
   E.speak = function (text, rate) {
     if (!("speechSynthesis" in window)) { H.toast("This browser cannot play audio. Try Chrome.", "error", 4000); return; }
     var ss = window.speechSynthesis; ss.cancel();
-    var vs = E.voices().sort(function (a, b) { return (/en-GB/i.test(b.lang) ? 1 : 0) - (/en-GB/i.test(a.lang) ? 1 : 0); }), who = {}, n = 0, pitch = [1, 1.3, 0.8, 1.15], last = "narrator";
+    var vs = E.voices().sort(function (a, b) { return (/en-GB/i.test(b.lang) ? 1 : 0) - (/en-GB/i.test(a.lang) ? 1 : 0); }), who = {}, n = 0, pitch = [1, 1.3, 0.8, 1.15], last = "narrator", lastAcc = "", missing = [], spkAcc = {};
     String(text).split(/\n+/).filter(function (l) { return l.trim(); }).forEach(function (line) {
       // a line without "Name:" keeps the voice of the person who was speaking (a reporter's second paragraph, for example)
-      var m = /^([A-Z][A-Za-z.' ]{0,18}):\s*(.+)$/.exec(line), spk = m ? m[1] : last, body = m ? m[2] : line; last = spk;
+      var m = LINE.exec(line.trim()), spk = m ? m[1].trim() : last, acc = m ? m[2] || spkAcc[spk] || "" : lastAcc, body = m ? m[3] : line; last = spk; lastAcc = acc; if (m && m[2]) spkAcc[spk] = m[2];   // the tag on a speaker's first line is kept for their later lines
       if (!(spk in who)) who[spk] = n++;
-      var i = who[spk], u = new SpeechSynthesisUtterance(body); u.lang = "en-GB"; u.rate = rate || 0.92; u.pitch = pitch[i % 4];
-      if (vs.length) u.voice = vs[i % vs.length];
+      var i = who[spk], u = new SpeechSynthesisUtterance(body), av = acc ? E.voiceFor(acc) : null; u.lang = acc || "en-GB"; u.rate = rate || 0.92;
+      u.pitch = pitch[i % 4];   // every speaker keeps their own pitch, so two people never sound the same even when the phone has only one voice
+      if (av) u.voice = av;
+      else { if (vs.length) u.voice = vs[i % vs.length]; if (acc && missing.indexOf(acc) < 0) missing.push(acc); }
       ss.speak(u);
     });
+    var names = missing.map(function (a) { return E.ACCENTS[a] || a; }), list = names.length > 1 ? names.slice(0, -1).join(", ") + " or " + names[names.length - 1] : names[0];
+    if (missing.length && vs.length) H.toast("This phone has no " + list + " English voice, so another English voice is used. You can still answer every question.", "info", 4500);
+  };
+  // for accent lessons: says which accents this phone can play
+  E.accentNote = function (el, text) {
+    var acc = E.accentsIn(text); if (!el || !acc.length || !("speechSynthesis" in window)) return;
+    var tries = 0;
+    (function look() {
+      if (!window.speechSynthesis.getVoices().length && ++tries < 12) return setTimeout(look, 250);
+      var have = acc.filter(function (a) { return E.voiceFor(a); }), miss = acc.filter(function (a) { return !E.voiceFor(a); });
+      el.hidden = false; el.className = "hd-vnote";
+      el.textContent = miss.length ? "Accents on this phone: " + (have.length ? have.map(function (a) { return E.ACCENTS[a]; }).join(", ") : "none of these") + ". Not available: " + miss.map(function (a) { return E.ACCENTS[a]; }).join(", ") + " (another English voice reads those lines). You can add more voices in Settings > Language > Text-to-speech." : "Your phone has all the accents in this recording: " + have.map(function (a) { return E.ACCENTS[a]; }).join(", ") + ".";
+    })();
   };
   // shows a plain message if the phone has no English voice, so the audio box is never silent without a reason
   E.voiceCheck = function (el) {
