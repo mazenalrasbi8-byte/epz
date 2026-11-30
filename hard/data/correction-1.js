@@ -46,7 +46,7 @@
         c("The road is repairing at the moment.", "The road is being repaired at the moment.", "Present continuous passive."),
         c("The phone that I bought it last week is broken.", "The phone that I bought last week is broken.|The phone which I bought last week is broken.", "Don't repeat the object."),
         c("The student who his essay won is in my class.", "The student whose essay won is in my class.", "Possession → whose."),
-        m("Which sentence is correct?", ["My grandfather, who lives in Ibri, is ninety.", "My grandfather, that lives in Ibri, is ninety.", "My grandfather who, lives in Ibri, is ninety.", "My grandfather, which lives in Ibri, is ninety."], "Non-defining: who + commas."),
+        ms("Which sentence is correct?", ["My grandfather, who lives in Ibri, is ninety.", "My grandfather, that lives in Ibri, is ninety.", "My grandfather who, lives in Ibri, is ninety.", "My grandfather, which lives in Ibri, is ninety."], "Non-defining: who + commas."),
         m("Which sentence is correct?", ["The accident happened at night.", "The accident was happened at night.", "The accident was happen at night.", "The accident has been happened at night."], "Happen can't be passive."),
         f("Correct the word: 'This is the village ___ my father was born.' Type the relative word for a place.", "where", "Where = place."),
         tf("'The rules must be followed by everyone' is a correct modal passive.", true, "Must be + pp."),
