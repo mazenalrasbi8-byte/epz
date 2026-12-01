@@ -95,7 +95,7 @@
     }, function (e) { loadP = null; A.state = e && e.status === 404 ? "missing" : "error"; return null; });
     p.key = key; loadP = p; return p;
   };
-  function blank(sid) { return { sid: sid, n: 0, done: 0, fail: 0, quit: 0, dur: 0, c: 0, w: 0, score: 0, modes: {}, skills: {}, topics: [], visits: {}, rewards: {}, time: 0, sessions: 0, days: {}, last: null, tests: 0, parts: {} }; }
+  function blank(sid) { return { sid: sid, n: 0, done: 0, fail: 0, quit: 0, dur: 0, c: 0, w: 0, score: 0, modes: {}, skills: {}, topics: [], visits: {}, rewards: {}, time: 0, sessions: 0, days: {}, daily: {}, last: null, tests: 0, parts: {} }; }
   function addM(m, r) { m.n += r.n; m.done += r.done; m.fail += r.fail; m.quit += r.quit; m.dur += r.dur; m.score += r.score; m.best = Math.max(m.best, r.best); m.c += r.c; m.w += r.w; m.coins += r.coins; m.hits += r.hits; m.fin += r.fin; m.stage = Math.max(m.stage, r.stage); if (!m.last || r.last > m.last) m.last = r.last; }
   var newM = function () { return { n: 0, done: 0, fail: 0, quit: 0, dur: 0, score: 0, best: 0, c: 0, w: 0, coins: 0, hits: 0, fin: 0, stage: 0, last: null }; };
   function build(d) {
@@ -120,6 +120,7 @@
       var s = S(a[0]), day = a[1], kind = a[2], mode = a[3], n = +a[4] || 0, dur = +a[5] || 0;
       s.days[day] = 1;
       if (kind === "session") { s.time += dur; s.sessions += n; }
+      var sd = s.daily[day] || (s.daily[day] = { c: 0, w: 0, dur: 0, n: 0 }); if (kind === "session") sd.dur += dur; else { sd.c += +a[6] || 0; sd.w += +a[7] || 0; sd.n += n; }
       var D = M.days[day] || (M.days[day] = { st: {}, modes: {}, time: 0, c: 0, w: 0 });
       D.st[a[0]] = 1;
       if (kind === "session") D.time += dur;
@@ -276,6 +277,7 @@
     if (name === "dash") return dashboard();
     if (name === "games") return games();
     if (name === "learn") return learning();
+    if (name === "compare") return compareView();
     return "";
   };
   A.wire = function (root, redraw) {
@@ -285,6 +287,7 @@
     root.querySelectorAll("[data-mode]").forEach(function (b) { b.onclick = function () { gameSel = b.getAttribute("data-mode"); if (b.hasAttribute("data-go-games")) { T().setView("games"); return; } redraw(); var d = document.getElementById("an-gd"); if (d) d.scrollIntoView({ block: "start", behavior: "smooth" }); }; });
     root.querySelectorAll("[data-gsort]").forEach(function (b) { b.onclick = function () { gSort = b.getAttribute("data-gsort"); redraw(); }; });
     var ms = root.querySelector("#an-mis"); if (ms) loadMistakes(ms);
+    wireCompare(root, redraw);
   };
   function dashboard() {
     var t = T(), list = scopeList(), stats = list.map(function (st) { return { st: st, s: A.stat(st.id) }; });
@@ -515,10 +518,11 @@
       (prog.length >= 2 ? '<section><h3 class="an-h3">Accuracy over time</h3>' + T().barChart("an-sprog", prog, { aria: "Accuracy over time", h: 150 }) + trend + "</section>" : "") +
       (ml2.length ? '<section><h3 class="an-h3">Mistakes</h3><ol class="an-mis">' + ml2.map(function (m) { return "<li><b>" + esc(m.q || "(question)") + "</b><small>Right: <span class=\"ok\">" + esc(m.r || "—") + "</span>" + (m.a.length ? " · wrote: " + m.a.slice(0, 3).map(function (g) { return '<span class="no">' + esc(g) + "</span>"; }).join(", ") : "") + "</small><span class=\"tags\">" + (m.n > 1 ? '<span class="tag bad">wrong ' + m.n + "×</span>" : "") + '<span class="tag">' + esc(skillName(m.s)) + "</span></span></li>"; }).join("") + "</ol></section>" : "") +
       '<section><div class="sec-h"><h3>Timeline</h3><small>' + ev.length + " records</small></div><div id=\"an-tl\"></div></section>" +
-      '<div class="an-dl"><button class="btn btn-ghost" type="button" id="an-s-csv">⬇ Student report (CSV)</button><button class="btn btn-ghost" type="button" id="an-s-ev">⬇ Activity history (CSV)</button></div>';
+      '<div class="an-dl"><button class="btn btn-ghost" type="button" id="an-s-cmp">⚖ Compare with others</button><button class="btn btn-ghost" type="button" id="an-s-csv">⬇ Student report (CSV)</button><button class="btn btn-ghost" type="button" id="an-s-ev">⬇ Activity history (CSV)</button></div>';
     if (prog.length >= 2) T().wireChart("an-sprog", prog);
     timeline(body.querySelector("#an-tl"), ev);
     body.querySelector("#an-s-ev").onclick = function () { A.exportEvents(st); };
+    body.querySelector("#an-s-cmp").onclick = function () { A.addToCompare(st.id); var bg = body.closest(".modal-bg"); if (bg) bg.remove(); T().setView("compare"); };
     body.querySelector("#an-s-csv").onclick = function () {
       var rows = [["Summary", "Time on EPZ (min)", Math.round(time / 60)], ["Summary", "Sessions", sess.length], ["Summary", "Days active", Object.keys(days).length], ["Summary", "Activities", runs.length], ["Summary", "Questions", tot.c + tot.w], ["Summary", "Correct", tot.c], ["Summary", "Incorrect", tot.w], ["Summary", "Accuracy %", acc == null ? "" : acc], ["Summary", "Total points", st.pts || 0]];
       ml.forEach(function (m) { var o = modes[m]; rows.push(["Mode", modeName(m), o.n, o.done, o.fail, o.quit, Math.round(o.dur / 60), o.best, o.c + o.w ? pct(o.c, o.c + o.w) : ""]); });
@@ -578,6 +582,212 @@
     draw();
   }
 
+  // ---------------------------------------------------------------- Compare (students side by side, classes side by side)
+  // Colours: the first six slots of a categorical palette checked for colour-blind separation on the panel's light and
+  // dark surfaces. Each series also has a legend and the number table, so colour is never the only way to tell them apart.
+  var CK = "epz-teacher-cmp", MAXC = 6;
+  var C = { mode: "students", st: [], cls: [] };
+  try { var c0 = JSON.parse(localStorage.getItem(CK) || "null"); if (c0) C = { mode: c0.mode === "classes" ? "classes" : "students", st: c0.st || [], cls: c0.cls || [] }; } catch (e) {}
+  var keepC = function () { try { localStorage.setItem(CK, JSON.stringify(C)); } catch (e) {} };
+  var cmpQ = "";
+  A.addToCompare = function (id) {
+    if (C.st.indexOf(id) < 0) { if (C.st.length >= MAXC) C.st.shift(); C.st.push(id); }
+    C.mode = "students"; keepC();
+  };
+  function entities() {
+    var list = scopeList(), out = [];
+    if (C.mode === "students") {
+      var all = T().students();
+      C.st.forEach(function (id) { var st = all.filter(function (x) { return x.id === id; })[0]; if (st) out.push({ key: id, label: st.name, sub: T().classOf(st), members: [st] }); });
+    } else {
+      var by = {};
+      list.forEach(function (st) { var k = classKey(st); (by[k] = by[k] || []).push(st); });
+      var keys = Object.keys(by).sort();
+      if (!C.cls.filter(function (k) { return by[k]; }).length) C.cls = keys.slice(0, MAXC);
+      C.cls.forEach(function (k) { if (by[k]) out.push({ key: k, label: k, sub: by[k].length + " students", members: by[k] }); });
+    }
+    out.forEach(function (e, i) { e.i = i; });
+    return out;
+  }
+  // the numbers of one entity (a class gets averages per student, so classes of different sizes compare fairly)
+  function measure(e) {
+    var n = e.members.length, cls = C.mode === "classes", o = { n: n, active: 0, pts: 0, c: 0, w: 0, time: 0, sessions: 0, days: 0, runs: 0, games: 0, tests: 0, quit: 0, modes: {}, skills: {}, daily: {} };
+    e.members.forEach(function (st) {
+      var s = A.stat(st.id) || blank(st.id);
+      if (s.n) o.active++;
+      o.pts += st.pts || 0; o.c += s.c; o.w += s.w; o.time += s.time; o.sessions += s.sessions; o.days += Object.keys(s.days).length;
+      o.runs += s.n; o.games += gamesPlayed(s); o.tests += s.tests; o.quit += s.quit;
+      Object.keys(s.modes).forEach(function (m) { o.modes[m] = (o.modes[m] || 0) + s.modes[m].n; });
+      Object.keys(s.skills).forEach(function (k) { var a = o.skills[k] || (o.skills[k] = { c: 0, t: 0 }); a.c += s.skills[k].c; a.t += s.skills[k].t; });
+      Object.keys(s.daily || {}).forEach(function (d) { var a = o.daily[d] || (o.daily[d] = { c: 0, w: 0, dur: 0, n: 0 }), x = s.daily[d]; a.c += x.c; a.w += x.w; a.dur += x.dur; a.n += x.n; });
+    });
+    var per = cls && n ? 1 / n : 1;
+    o.acc = o.c + o.w ? pct(o.c, o.c + o.w) : null;
+    o.avg = { pts: o.pts * per, time: o.time * per, sessions: o.sessions * per, days: o.days * per, runs: o.runs * per, games: o.games * per, tests: o.tests * per, quit: o.quit * per };
+    o.per = per;
+    return o;
+  }
+  var r1 = function (v) { return Math.round(v * 10) / 10; };
+  function compareView() {
+    var t = T(), ents = entities(), M = ents.map(measure), cls = C.mode === "classes";
+    var picker = cls ? classPicker(ents) : studentPicker(ents);
+    var head = '<div class="seg" role="group" aria-label="Compare"><button type="button" data-cm="students" aria-pressed="' + !cls + '">Students</button><button type="button" data-cm="classes" aria-pressed="' + cls + '">Classes</button></div>';
+    if (ents.length < (cls ? 1 : 2)) return A.rangeBar() + head + picker + '<div class="card empty">' + (cls ? "No classes in this group." : "Choose at least 2 students to compare (up to 6).") + "</div>";
+    var legend = '<div class="cmp-leg" aria-label="Legend">' + ents.map(function (e) { return '<span><i class="cmp-sw s' + (e.i + 1) + '"></i>' + esc(e.label) + "</span>"; }).join("") + "</div>";
+    // the table: one row per measure, one column per student / class; the best value of a row is marked
+    var rows = [];
+    var row = function (label, vals, fmt, low, plain) {
+      var nums = vals.filter(function (v) { return v != null; }), best = !plain && nums.length > 1 ? (low ? Math.min.apply(null, nums) : Math.max.apply(null, nums)) : null;
+      if (best != null && nums.every(function (v) { return v === best; })) best = null;
+      rows.push("<tr><th>" + label + "</th>" + vals.map(function (v) { return "<td" + (v != null && v === best ? ' class="best"' : "") + ">" + (v == null ? "—" : fmt(v)) + (v != null && v === best ? " ★" : "") + "</td>"; }).join("") + "</tr>");
+    };
+    var nf = function (v) { return num(Math.round(v)); }, df = function (v) { return cls ? String(r1(v)) : nf(v); };
+    var sec = function (title) { rows.push('<tr class="cmp-sec"><th colspan="' + (ents.length + 1) + '">' + title + "</th></tr>"); };
+    if (cls) { row("Students", M.map(function (o) { return o.n; }), nf, false, true); row("Active in period", M.map(function (o) { return o.n ? pct(o.active, o.n) : null; }), function (v) { return v + "%"; }); }
+    row(cls ? "Average points" : "Total points", M.map(function (o) { return Math.round(o.avg.pts); }), nf);
+    if (!cls) row("Rank in grade", ents.map(function (e) { return e.members[0].rank || null; }), function (v) { return "#" + v; }, true);
+    row("Accuracy", M.map(function (o) { return o.acc; }), function (v) { return v + "%"; });
+    row("Questions answered" + (cls ? " (per student)" : ""), M.map(function (o) { return (o.c + o.w) * o.per; }), df);
+    row("Time on EPZ" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.time; }), fmtDur);
+    row("Sessions" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.sessions; }), df);
+    row("Days active" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.days; }), df);
+    row("Activities" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.runs; }), df);
+    row("Games played" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.games; }), df);
+    row("Tests completed" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.tests; }), df);
+    row("Left unfinished" + (cls ? " (per student)" : ""), M.map(function (o) { return o.avg.quit; }), df, true);
+    var usedModes = Object.keys(MODES).filter(function (m) { return M.some(function (o) { return o.modes[m]; }); });
+    if (usedModes.length) { sec("Game modes · plays" + (cls ? " per student" : "")); usedModes.forEach(function (m) { row(modeIc(m) + " " + esc(modeName(m)), M.map(function (o) { return (o.modes[m] || 0) * o.per; }), df); }); }
+    sec("Skills · correct answers");
+    SKN().forEach(function (k) { row(esc(k[1]), M.map(function (o) { var a = o.skills[k[0]]; return a && a.t ? pct(a.c, a.t) : null; }), function (v) { return v + "%"; }); });
+    var table = '<div class="scroll-x"><table class="ctab cmp-t"><tr><th></th>' + ents.map(function (e) { return '<th><i class="cmp-sw s' + (e.i + 1) + '"></i>' + esc(e.label) + "<small>" + esc(e.sub) + "</small></th>"; }).join("") + "</tr>" + rows.join("") + "</table></div>";
+    // charts
+    var skillCats = SKN().map(function (k) { return k[1]; });
+    var skillSeries = ents.map(function (e, i) { return SKN().map(function (k) { var a = M[i].skills[k[0]]; return a && a.t ? { v: pct(a.c, a.t), tip: pct(a.c, a.t) + "% of " + a.t + " answers" } : null; }); });
+    var modeCats = usedModes.map(modeName), modeSeries = ents.map(function (e, i) { return usedModes.map(function (m) { var v = (M[i].modes[m] || 0) * M[i].per; return { v: v, tip: (cls ? r1(v) + " plays per student" : v + " plays") }; }); });
+    var b = bounds(), span = (b[1] - b[0]) / 864e5, days = dayKeys(400), weekly = span > 14, buckets = [], bmap = {};
+    days.forEach(function (d) { var k = d; if (weekly) { var dd = new Date(d + "T12:00:00Z"); dd.setUTCDate(dd.getUTCDate() - dd.getUTCDay()); k = dd.toISOString().slice(0, 10); } if (!(k in bmap)) { bmap[k] = buckets.length; buckets.push(k); } });
+    if (buckets.length > 26) buckets = buckets.slice(-26);
+    var inB = function (d) { if (!weekly) return d; var dd = new Date(d + "T12:00:00Z"); dd.setUTCDate(dd.getUTCDate() - dd.getUTCDay()); return dd.toISOString().slice(0, 10); };
+    var agg = function (o) { var a = {}; Object.keys(o.daily).forEach(function (d) { var k = inB(d), x = a[k] || (a[k] = { c: 0, w: 0, dur: 0 }); x.c += o.daily[d].c; x.w += o.daily[d].w; x.dur += o.daily[d].dur; }); return a; };
+    var A2 = M.map(agg), tcats = buckets.map(function (k) { return (weekly ? "wk " : "") + dayLbl(k); });
+    var accSeries = ents.map(function (e, i) { return buckets.map(function (k) { var x = A2[i][k]; return x && x.c + x.w >= 3 ? { v: pct(x.c, x.c + x.w), tip: pct(x.c, x.c + x.w) + "% of " + (x.c + x.w) + " answers" } : null; }); });
+    var timeSeries = ents.map(function (e, i) { return buckets.map(function (k) { var x = A2[i][k], v = x ? Math.round(x.dur * M[i].per / 60) : 0; return { v: v, tip: v + " min" + (cls ? " per student" : "") }; }); });
+    var names = ents.map(function (e) { return e.label; });
+    var pl = weekly ? "per week" : "per day";
+    return A.rangeBar() + sinceNote() + head + picker +
+      '<section class="sec cmp"><div class="sec-h"><h2>' + (cls ? "Classes" : "Students") + " side by side</h2><small>" + esc(rangeLabel()) + (cls ? " · averages per student" : "") + "</small></div>" + legend + table +
+      '<p class="an-small">★ best in the row' + (cls ? ". Classes are compared per student, so a big class does not win just by size." : ".") + "</p></section>" +
+      '<div class="grid two" style="margin-top:14px"><section class="sec cmp"><div class="sec-h"><h2>Skills</h2><small>% correct · tap a skill</small></div>' + legend + groupChart("cmp-sk", "bar", skillCats, skillSeries, names, { max: 100, unit: "%", h: 220 }) + "</section>" +
+      '<section class="sec cmp"><div class="sec-h"><h2>Accuracy over time</h2><small>% correct ' + pl + " · tap a point</small></div>" + legend + (buckets.length >= 2 ? groupChart("cmp-acc", "line", tcats, accSeries, names, { max: 100, unit: "%", h: 220 }) : '<p class="empty">Choose a longer period to see a trend.</p>') + "</section>" +
+      '<section class="sec cmp"><div class="sec-h"><h2>Time on EPZ</h2><small>minutes ' + pl + (cls ? " per student" : "") + "</small></div>" + legend + (buckets.length >= 2 ? groupChart("cmp-time", "line", tcats, timeSeries, names, { h: 200 }) : '<p class="empty">Choose a longer period to see a trend.</p>') + "</section>" +
+      '<section class="sec cmp"><div class="sec-h"><h2>Game modes</h2><small>plays' + (cls ? " per student" : "") + "</small></div>" + legend + (modeCats.length ? groupChart("cmp-modes", "bar", modeCats, modeSeries, names, { h: 220 }) : '<p class="empty">Nothing played in this period.</p>') + "</section></div>" +
+      '<div class="an-dl" style="margin-top:14px"><button class="btn btn-ghost" type="button" id="cmp-csv">⬇ Download this comparison (CSV)</button></div>';
+  }
+  function studentPicker(ents) {
+    var list = scopeList().slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+    var chosen = ents.map(function (e) { return '<button type="button" class="chip cmp-on" data-cst="' + esc(e.key) + '" aria-pressed="true"><i class="cmp-sw s' + (e.i + 1) + '"></i>' + esc(e.label) + " ✕</button>"; }).join("");
+    return '<section class="sec cmp-pick"><div class="sec-h"><h2>Choose students</h2><small>' + C.st.length + " of " + MAXC + (C.st.length ? ' · <button class="btn-link" type="button" id="cmp-clear">Clear</button>' : "") + "</small></div>" +
+      (chosen ? '<div class="chips cmp-chosen">' + chosen + "</div>" : "") +
+      '<input type="search" id="cmp-q" placeholder="Search a name in ' + esc(T().scopeLabel()) + '" value="' + esc(cmpQ) + '" autocomplete="off" aria-label="Search a name">' +
+      '<div class="cmp-list" id="cmp-list">' + list.filter(function (st) { return C.st.indexOf(st.id) < 0; }).map(function (st) { return '<button type="button" class="chip" data-cst="' + esc(st.id) + '" data-nm="' + esc(st.name.toLowerCase()) + '" aria-pressed="false">' + esc(st.name) + " <small>" + esc(T().classOf(st)) + "</small></button>"; }).join("") + "</div></section>";
+  }
+  function classPicker(ents) {
+    var by = {}; scopeList().forEach(function (st) { by[classKey(st)] = 1; });
+    var keys = Object.keys(by).sort();
+    return '<section class="sec cmp-pick"><div class="sec-h"><h2>Choose classes</h2><small>' + ents.length + " of up to " + MAXC + "</small></div><div class=\"chips cmp-wrap\">" + keys.map(function (k) {
+      var e = ents.filter(function (x) { return x.key === k; })[0];
+      return '<button type="button" class="chip' + (e ? " cmp-on" : "") + '" data-ccl="' + esc(k) + '" aria-pressed="' + !!e + '">' + (e ? '<i class="cmp-sw s' + (e.i + 1) + '"></i>' : "") + esc(k) + "</button>";
+    }).join("") + '</div><p class="an-small">Pick a grade above to compare its classes.</p></section>';
+  }
+  // grouped bars or lines, several series on one axis; hover or tap a column for every value in it
+  function groupChart(id, type, cats, series, names, o) {
+    var W = window.innerWidth < 600 ? 420 : 640, H = Math.round((o.h || 200) * (W === 640 ? 1 : 1.15)), L = 34, Rm = type === "line" && names.length <= 4 ? 92 : 10, Tp = 14, B = 34, n = cats.length;
+    var max = o.max || Math.max(1, Math.max.apply(null, series.map(function (s) { return Math.max.apply(null, s.map(function (p) { return p ? p.v : 0; })); })));
+    var step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : max <= 100 ? 20 : max <= 250 ? 50 : Math.pow(10, Math.floor(Math.log10(max)));
+    var top = Math.ceil(max / step) * step, cw = (W - L - Rm) / n, y = function (v) { return Tp + (H - Tp - B) * (1 - v / top); };
+    var g = "", marks = "", hits = "", labs = "";
+    for (var v = 0; v <= top; v += step) g += '<line class="gl" x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ax" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + num(v) + (o.unit || "") + "</text>";
+    var every = Math.ceil(n / 9);
+    cats.forEach(function (c, i) {
+      if (i % every === 0 || i === n - 1) labs += '<text class="ax" x="' + (L + i * cw + cw / 2) + '" y="' + (H - 18) + '" text-anchor="middle">' + esc(c.length > 12 ? c.slice(0, 11) + "…" : c) + "</text>";
+      hits += '<rect class="hit" data-i="' + i + '" x="' + (L + i * cw) + '" y="' + Tp + '" width="' + cw + '" height="' + (H - Tp - B) + '"/>';
+    });
+    if (type === "bar") {
+      var k = series.length, inner = Math.min(cw - 10, k * 22), bw = Math.max(3, (inner - (k - 1) * 2) / k);
+      series.forEach(function (s, si) {
+        s.forEach(function (p, i) {
+          if (!p || p.v <= 0) return;
+          var x = L + i * cw + (cw - inner) / 2 + si * (bw + 2), y0 = y(0), y1 = y(p.v), h = y0 - y1, r = Math.min(4, bw / 2, h);
+          marks += '<path class="cmp-m s' + (si + 1) + '" d="M' + x + " " + y0 + "V" + (y1 + r) + "Q" + x + " " + y1 + " " + (x + r) + " " + y1 + "H" + (x + bw - r) + "Q" + (x + bw) + " " + y1 + " " + (x + bw) + " " + (y1 + r) + "V" + y0 + 'Z"/>';
+        });
+      });
+    } else {
+      var ends = [];
+      series.forEach(function (s, si) {
+        var d = "", pen = false, last = null;
+        s.forEach(function (p, i) {
+          var x = L + i * cw + cw / 2;
+          if (!p) { pen = false; return; }
+          d += (pen ? "L" : "M") + x + " " + y(p.v); pen = true; last = { x: x, y: y(p.v) };
+          marks += '<circle class="cmp-dot s' + (si + 1) + '" cx="' + x + '" cy="' + y(p.v) + '" r="4"/>';
+        });
+        if (d) marks = '<path class="cmp-l s' + (si + 1) + '" d="' + d + '"/>' + marks;
+        if (last) ends.push({ y: last.y, x: last.x, si: si });
+      });
+      if (names.length <= 4) {   // direct labels at the end of each line, pushed apart so they never overlap
+        ends.sort(function (a, b) { return a.y - b.y; });
+        for (var j = 1; j < ends.length; j++) if (ends[j].y - ends[j - 1].y < 13) ends[j].y = ends[j - 1].y + 13;
+        ends.forEach(function (e) { var nm = names[e.si]; labs += '<text class="cmp-dl" x="' + (W - Rm + 8) + '" y="' + (e.y + 4) + '">' + esc(nm.length > 12 ? nm.slice(0, 11) + "…" : nm) + "</text>"; });
+      }
+    }
+    (window.__cmp = window.__cmp || []).push({ id: id, cats: cats, series: series, names: names, cw: cw, L: L, W: W });
+    var tbl = '<div class="sr"><table><tr><th></th>' + names.map(function (nm) { return "<th>" + esc(nm) + "</th>"; }).join("") + "</tr>" + cats.map(function (c, i) { return "<tr><td>" + esc(c) + "</td>" + series.map(function (s) { return "<td>" + (s[i] ? esc(s[i].tip) : "—") + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>";
+    return '<div class="chart cmp-chart" id="' + id + '"><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(names.join(", ")) + '">' + g + '<line class="gl" x1="' + L + '" x2="' + (W - Rm) + '" y1="' + y(0) + '" y2="' + y(0) + '" style="stroke:var(--muted)"/>' + '<line class="cmp-x" x1="0" x2="0" y1="' + Tp + '" y2="' + y(0) + '" hidden/>' + marks + labs + hits + '</svg><div class="tip cmp-tip" hidden></div>' + tbl + "</div>";
+  }
+  function wireCompare(root, redraw) {
+    root.querySelectorAll("[data-cm]").forEach(function (b) { b.onclick = function () { C.mode = b.getAttribute("data-cm"); keepC(); redraw(); }; });
+    root.querySelectorAll("[data-cst]").forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute("data-cst"), i = C.st.indexOf(id);
+        if (i >= 0) C.st.splice(i, 1); else if (C.st.length >= MAXC) { T().toast("Up to " + MAXC + " students. Remove one first."); return; } else C.st.push(id);
+        keepC(); redraw();
+      };
+    });
+    root.querySelectorAll("[data-ccl]").forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute("data-ccl"), i = C.cls.indexOf(k);
+        if (i >= 0) { if (C.cls.length === 1) return; C.cls.splice(i, 1); } else if (C.cls.length >= MAXC) { T().toast("Up to " + MAXC + " classes. Remove one first."); return; } else C.cls.push(k);
+        keepC(); redraw();
+      };
+    });
+    var cl = root.querySelector("#cmp-clear"); if (cl) cl.onclick = function () { C.st = []; keepC(); redraw(); };
+    var q = root.querySelector("#cmp-q");
+    if (q) {
+      var filter = function () { var v = q.value.trim().toLowerCase(); cmpQ = q.value; root.querySelectorAll("#cmp-list [data-nm]").forEach(function (b) { b.hidden = !!v && b.getAttribute("data-nm").indexOf(v) < 0; }); };
+      q.oninput = filter; filter();
+    }
+    var csvB = root.querySelector("#cmp-csv");
+    if (csvB) csvB.onclick = function () {
+      var tb = root.querySelector(".cmp-t"); if (!tb) return;
+      var rows = [].map.call(tb.querySelectorAll("tr"), function (tr) { return [].map.call(tr.children, function (td) { var sm = td.querySelector("small"); return (sm ? td.textContent.replace(sm.textContent, "") : td.textContent).replace("★", "").trim(); }); });
+      csv("EPZ-compare-" + C.mode + "_" + fileTag(), rows[0], rows.slice(1));
+    };
+    (window.__cmp || []).forEach(function (c) {
+      var box = document.getElementById(c.id); if (!box) return;
+      var svg = box.querySelector("svg"), tip = box.querySelector(".cmp-tip"), xl = svg.querySelector(".cmp-x");
+      var show = function (el) {
+        var i = +el.getAttribute("data-i"), r = el.getBoundingClientRect(), bb = box.getBoundingClientRect();
+        tip.innerHTML = "<b>" + esc(c.cats[i]) + "</b>" + c.series.map(function (s, si) { return '<span><i class="cmp-sw s' + (si + 1) + '"></i>' + esc(c.names[si]) + ": " + (s[i] ? esc(s[i].tip) : "—") + "</span>"; }).join("");
+        tip.hidden = false;
+        var x = r.left - bb.left + r.width / 2, tw = tip.offsetWidth / 2 + 2; tip.style.left = Math.min(bb.width - tw, Math.max(tw, x)) + "px"; tip.style.top = "0px";
+        var sx = c.L + i * c.cw + c.cw / 2; xl.setAttribute("x1", sx); xl.setAttribute("x2", sx); xl.removeAttribute("hidden");
+      };
+      svg.querySelectorAll(".hit").forEach(function (el) { el.addEventListener("mouseenter", function () { show(el); }); el.addEventListener("click", function () { show(el); }); });
+      svg.addEventListener("mouseleave", function () { tip.hidden = true; xl.setAttribute("hidden", ""); });
+    });
+    window.__cmp = [];
+  }
+
   // ---------------------------------------------------------------- styles
   var css = document.createElement("style");
   css.textContent =
@@ -590,6 +800,17 @@
     ".an-det summary{cursor:pointer;color:var(--green);font-weight:900;font-size:.82rem}.an-det{margin-top:4px}.an-det ul{margin:4px 0 0;padding-left:18px;font-size:.84rem;color:var(--muted)}.an-det .tag{cursor:pointer;margin:2px}" +
     ".an-ind{padding-left:14px;color:var(--muted);font-weight:700}.an-two{display:grid;gap:12px}@media(min-width:560px){.an-two{grid-template-columns:1fr 1fr}}.an-lab{display:block;color:var(--muted);font-weight:800;margin-bottom:6px}" +
     ".an-trend{font-weight:900;font-size:.88rem;margin:6px 0 0}.an-trend.up{color:var(--green)}.an-trend.down{color:var(--bad)}.an-ev{margin-bottom:6px}.an-more{width:100%;margin-top:6px}.an-tlf select{flex:1}" +
+    ".cmp-root,.cmp,.cmp-pick,.modal{--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}" +
+    "@media(prefers-color-scheme:dark){.cmp,.cmp-pick,.modal{--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}}" +
+    ".s1{--c:var(--c1)}.s2{--c:var(--c2)}.s3{--c:var(--c3)}.s4{--c:var(--c4)}.s5{--c:var(--c5)}.s6{--c:var(--c6)}" +
+    ".cmp-sw{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px;vertical-align:-1px;flex-shrink:0}" +
+    ".cmp-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.82rem;font-weight:800;color:var(--ink);margin:0 0 8px}.cmp-leg span{display:inline-flex;align-items:center}" +
+    ".cmp-m{fill:var(--c);pointer-events:none}.cmp-l{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;pointer-events:none}.cmp-dot{fill:var(--c);stroke:var(--surface);stroke-width:2;pointer-events:none}" +
+    ".cmp-dl{fill:var(--ink);font-size:11px;font-weight:800;font-family:Nunito,sans-serif}.cmp-x{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;pointer-events:none}" +
+    ".cmp-tip{display:flex;flex-direction:column;gap:2px;white-space:nowrap;text-align:left}.cmp-tip span{display:flex;align-items:center;font-weight:700}" +
+    ".cmp-t th small{display:block;color:var(--faint);font-size:.7rem;text-transform:none;letter-spacing:0;font-weight:700}.cmp-t th{white-space:nowrap}.cmp-t td.best{font-weight:900;color:var(--ink)}.cmp-t tr>th:first-child{text-align:left;color:var(--ink);font-size:.84rem;text-transform:none;letter-spacing:0;cursor:default}" +
+    ".cmp-t tr.cmp-sec th{padding-top:16px;color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.04em}" +
+    ".cmp-chosen{flex-wrap:wrap}.cmp-t tr>*:first-child{position:sticky;left:0;background:var(--surface);z-index:1;max-width:44vw;white-space:normal}.cmp-pick{margin-bottom:14px}.cmp-pick input{margin:6px 0 8px}.cmp-list{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow-y:auto}.cmp-list small{color:var(--faint);font-weight:700}.cmp-wrap{flex-wrap:wrap}.chip.cmp-on{display:inline-flex;align-items:center}" +
     ".an-setup h2{margin-bottom:8px}.an-setup p{color:var(--muted);margin:6px 0}.an-sg{margin-bottom:6px}.modal .sgrid{margin:4px 0}";
   document.head.appendChild(css);
 })();
