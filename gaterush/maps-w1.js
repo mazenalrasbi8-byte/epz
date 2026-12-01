@@ -82,21 +82,32 @@
     build: function (B, o) {
       var K = GR.kits.w1, C = GR.course(B, o, { side: K.side(["clock", "house", "tree", "bus", "house", "tree"], ["#7BC043", "#C79B5A"]), arch: K.arch("#E76F51") }, { deck: "#F2DCB4", deck2: "#D9B98A", trim: "#E76F51", rail: "#C98F5A", plat: "#2A9D8F", plat2: "#F4A261", belt: "#3B4252", stripe: "#F2B632" });
       
+      // Conveyor town: belts that help and belts that push back, and doors that open on a timer — then both at once.
       C.start();
-      C.belt(26, { vf: -2.2 });
+      // 1 · meet the belts: one carries you, one pushes back
+      C.belt(16, { vf: 2.5 });
+      C.deck(3);
+      C.belt(14, { vf: -2 });
       C.gate();
-      C.movers(2);
+      // 2 · a timed door on a plain floor
+      C.shutters(1);
       C.gate();
-      C.lows(3);
+      // 3 · the same doors, but the floor pushes you back while you wait
+      C.shutters(2, { belt: { vf: -2 } });
       C.gate();
-      C.pad();
-      C.belt(30, { vf: 0, vx: 2.4, lows: [.5] });
+      // 4 · first choice: the express belt (quick, with low walls to jump) or the plain lane
+      C.lanes(30, { k: "belt", vf: 3, lows: [.35, .7] }, { k: "deck" });
       C.gate();
-      C.sweepers([1.5, -1.7]);
+      // 5 · the bus stop: moving platforms, then a cross-belt with a low wall
+      C.movers(2, { speed: .9 });
+      C.belt(18, { vf: 0, vx: 2.4, lows: [.45] });
       C.gate();
-      C.movers(2, { speed: 1 });
+      // 6 · a belt carries you in under swinging hammers: you cannot simply stop and wait
+      C.hammers(2, { belt: { vf: 2 } });
       C.gate();
-      C.belt(24, { vf: -3 });
+      // 7 · rush hour: sweepers over a push-back belt, then the last choice — the fast lane with three low walls, or a slow belt
+      C.sweepers([1.8, -2], { belt: { vf: -2.4 } });
+      C.lanes(26, { k: "belt", vf: 3.5, lows: [.25, .5, .75] }, { k: "belt", vf: -1.5 });
       C.finish();
     }
   };
