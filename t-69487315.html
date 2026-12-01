@@ -440,8 +440,8 @@ input:focus,select:focus{border-color:var(--green)}
     if (!data) return;
     var y = window.scrollY, everyone = students(), scope = everyone.filter(function (s) { return inScope(s) && s.name; });
     var waiting = duelList().filter(function (d) { return duelOpen(d) && duelInScope(d); }).length;
-    var tabs = [['today', 'Today'], ['dash', 'Dashboard'], ['students', 'Students'], ['games', 'Games'], ['learn', 'Learning'], ['classes', 'Classes'], ['battles', 'Battles' + (waiting ? ' <span class="cnt">' + waiting + '</span>' : '')], ['feed', 'Activity']];
-    var AN = { dash: 1, games: 1, learn: 1 };
+    var tabs = [['today', 'Today'], ['dash', 'Dashboard'], ['students', 'Students'], ['games', 'Games'], ['learn', 'Learning'], ['compare', 'Compare'], ['classes', 'Classes'], ['battles', 'Battles' + (waiting ? ' <span class="cnt">' + waiting + '</span>' : '')], ['feed', 'Activity']];
+    var AN = { dash: 1, games: 1, learn: 1, compare: 1 };
     var body = AN[view] ? (window.EPZA ? window.EPZA.view(view, draw) : '<div class="card empty">Loading…</div>') : view === 'students' ? studentsView(scope) : view === 'battles' ? battlesView() : view === 'classes' ? classesView(everyone) : view === 'feed' ? feedView(scope) : todayView(scope, everyone);
     app.innerHTML =
       '<div class="top"><div class="brand"><span class="logo">E</span><div><h1>Teacher panel</h1><small>English Practice Zone · updated ' + fmtTime(lastOk) + '</small></div></div>' +
