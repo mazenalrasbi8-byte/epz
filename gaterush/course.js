@@ -103,7 +103,7 @@
       (d.lows || []).forEach(function (k) { B.slider({ cx: 0, amp: 2.4, w: 5.5, h: .9, y: C.y, f: f0 + len * k, speed: 2 * SP, phase: k * 6, color: P.low }); });
       coinRow(f0 + 3, f0 + len - 3, Math.round(len / 5), d.vx ? (d.vx > 0 ? -3 : 3) : 0); C.f = f0 + len;
     };
-    // the floor an on-floor obstacle (sweepers, hammers, walls, shutters, lows) stands on: a plain deck, or a conveyor when d.belt is
+    // the floor an on-floor obstacle (sweepers, hammers, walls, shutters, lows, balls) stands on: a plain deck, or a conveyor when d.belt is
     // given ({ vf, vx } as for C.belt). Without d.belt nothing changes.
     function floor(len, d) { if (d && d.belt) { var f0 = C.f; C.belt(len, d.belt); return f0; } return C.deck(len, d); }
     /* the path splits into two lanes with a wall between them, and they meet again on the next floor. Each lane is one of:
@@ -134,7 +134,7 @@
           coinRow(f0 + 3, f1 - 3, Math.round(len / 5), cx);
         } else if (d.k === "tiles") {
           var td = 3.2 * E, step = td + 1.2 * GP, rows = Math.floor((len - 1) / step);
-          for (k = 0; k < rows; k++) B.tiles({ x: cx, y: y, f: f0 + 1 + td / 2 + k * step, w: w - .4, d: td, th: .8, color: P.tile[k % 2], period: 4.8, on: 3.6 + (E > 1 ? .4 : 0), phase: (k * 1.6) % 4.8 });
+          for (k = 0; k < rows; k++) B.tiles({ x: cx, y: y, f: f0 + 1 + td / 2 + k * step, w: w - .4, d: td, th: .8, color: P.tile[k % 2], period: 4.8, on: 3.9 + (E > 1 ? .4 : 0), phase: (k * 1.6) % 4.8 });   // a little longer up than C.tiles: in a lane you cannot step aside to another tile
           coinRow(f0 + 3, f1 - 3, rows, cx);
         } else {
           B.slab(x0, x1, f0, f1, y, 3, P.deck); coinRow(f0 + 4, f1 - 4, Math.max(2, Math.round(len / 10)), cx);
@@ -146,8 +146,8 @@
     C.ice = function (len) { var f0 = C.f; B.ice(-5, 5, f0, f0 + len, C.y, 3); B.block(-5.6, -5, f0, f0 + len, C.y, C.y + 1.15, P.rail); B.block(5, 5.6, f0, f0 + len, C.y, C.y + 1.15, P.rail); if (C.kit.side) C.kit.side(B, f0, f0 + len, C.y, 5, P); coinRow(f0 + 3, f0 + len - 3, Math.round(len / 6), 0); C.f = f0 + len; };
     C.sweepers = function (speeds, d) { var f0 = floor(16 * speeds.length + 4, d); speeds.forEach(function (s, i) { B.sweeper({ x: 0, y: C.y, f: f0 + 10 + i * 16, len: 4.6, speed: s * SP, phase: i * 1.3 }); B.coin(i % 2 ? 3.8 : -3.8, C.y + 1.1, f0 + 10 + i * 16 + 6); }); };
     C.hammers = function (n, d) { d = d || {}; var f0 = floor(14 * n + 6, d); for (var i = 0; i < n; i++) B.hammer({ x: 0, y: C.y, f: f0 + 9 + i * 14, piv: 6.8, len: 5.4, amp: 1, speed: (d.speed || 1.9) * SP, phase: i * 3.14 }); coinRow(f0 + 5, f0 + 14 * n, n + 2, 0); };
-    C.balls = function (len, d) {
-      d = d || {}; var f0 = C.deck(len + 8, d), lanes = d.lanes || [[-3.3, 8, 0], [.2, 8, .34], [3.5, 8, .67], [-1.6, 10.5, .15], [2, 10.5, .8]];
+    C.balls = function (len, d) {   // boulders rolling toward you; d.belt puts them on a conveyor (see floor())
+      d = d || {}; var f0 = floor(len + 8, d), lanes = d.lanes || [[-3.3, 8, 0], [.2, 8, .34], [3.5, 8, .67], [-1.6, 10.5, .15], [2, 10.5, .8]];
       lanes.forEach(function (l) { B.ball({ x: l[0], y: C.y, f0: f0 + 6, f1: f0 + len, r: d.r || 1, speed: l[1] * SP, phase: l[2] }); }); coinRow(f0 + 8, f0 + len - 4, 6, 0);
     };
     C.walls = function (d) {   // walls sliding across the floor; red low walls you jump over
