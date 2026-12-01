@@ -177,8 +177,15 @@
         m.position.set(d.x, d.y - d.th / 2, -d.f); gridAdd(s); solids.push(s);
         updaters.push(function () {
           var t = (simT + d.phase) % d.period, vis = t < d.on, warn = vis && t > d.on - 0.9;
-          s.on = vis && t < d.on - 0.12; m.visible = vis && !(warn && Math.floor(t * 12) % 2 === 0);
-          m.position.y = d.y - d.th / 2 + (warn ? Math.sin(simT * 60) * 0.03 : 0);
+          s.on = vis && t < d.on - 0.12;
+          if (d.flip) {   // epz-patch:maps (World 2) — a flipping tile tips over on its hinge and swings back, instead of vanishing
+            var out = vis ? 0 : Math.min(1, (t - d.on) / 0.25), back = !vis && t > d.period - 0.3 ? (d.period - t) / 0.3 : 1;
+            m.rotation.z = (vis ? (warn ? Math.sin(simT * 40) * 0.04 : 0) : out * Math.min(1, back) * 1.45) * (d.side || 1);
+            m.position.y = d.y - d.th / 2; m.visible = true;
+          } else {
+            m.visible = vis && !(warn && Math.floor(t * 12) % 2 === 0);
+            m.position.y = d.y - d.th / 2 + (warn ? Math.sin(simT * 60) * 0.03 : 0);
+          }
         });
         return s;
       },
@@ -236,10 +243,34 @@
           if (dd > d.r + PR - 0.05) return false; var l = Math.sqrt(ex * ex + ez * ez) || 1; out.x = ex / l * 0.7; out.z = 0.8; return true;
         });
       },
+      // epz-patch:maps (World 2) — a round bumper post: it bounces you away (no stun, no penalty)
+      bumper: function (d) {
+        var g = new T.Group(); g.position.set(d.x, d.y, -d.f); scene.add(g);
+        var body = new T.Mesh(new T.CylinderGeometry(d.r, d.r * 1.08, 1.3, 14), new T.MeshLambertMaterial({ color: d.color || "#E5484D" })); geos.push(body.geometry); mats["bump" + Math.random()] = body.material; body.position.y = 0.65; body.castShadow = true; g.add(body);
+        var ring = new T.Mesh(new T.CylinderGeometry(d.r * 1.04, d.r * 1.04, 0.3, 14), new T.MeshLambertMaterial({ color: "#FFFFFF" })); geos.push(ring.geometry); mats["bumpr" + Math.random()] = ring.material; ring.position.y = 0.75; g.add(ring);
+        var squash = 0; updaters.push(function (dt) { squash = Math.max(0, squash - dt * 4); g.scale.set(1 + squash * .18, 1 - squash * .15, 1 + squash * .18); });
+        hazards.push(function (p, out) {
+          if (p.y - PH > d.y + 1.4 || p.y + PH < d.y) return false;
+          var ex = p.x - d.x, ez = p.z + d.f, dd = Math.sqrt(ex * ex + ez * ez); if (dd > d.r + PR) return false;
+          var l = dd || 1; out.x = ex / l; out.z = ez / l; out.soft = true; squash = 1; return true;
+        });
+      },
+      // epz-patch:maps (World 2) — a cannon at the side of the floor rolls a ball straight across it, again and again
+      cannon: function (d) {
+        var side = d.side || 1, r = d.r || 0.8, L = 20, m = new T.Mesh(new T.IcosahedronGeometry(r, 1), new T.MeshLambertMaterial({ color: d.color || "#3B4252", flatShading: true })); geos.push(m.geometry); mats["cb" + Math.random()] = m.material; m.castShadow = true; scene.add(m);
+        decoBatch.box(side * 6.6, d.y + 1, -d.f, 1.6, 2, 2.2, "#2A2F36"); decoBatch.box(side * 5.9, d.y + 1.1, -d.f, 1.2, 1.1, 1.1, "#1B1B1F"); decoBatch.box(side * 6.6, d.y + .1, -d.f, 2, .3, 2.6, "#5A3A22");
+        var b = { x: 0, y: d.y + r, z: -d.f };
+        updaters.push(function () { var k = ((simT * d.speed / L) + (d.phase || 0)) % 1; b.x = side * (6 - k * L); m.visible = Math.abs(b.x) < 6.2; m.position.set(b.x, b.y, b.z); m.rotation.z = b.x / r; });
+        hazards.push(function (p, out) {
+          if (Math.abs(b.x) > 6) return false;
+          var ex = p.x - b.x, ez = p.z - b.z, py = clamp(b.y, p.y - PH, p.y + PH), ey = py - b.y; if (Math.sqrt(ex * ex + ey * ey + ez * ez) > r + PR - 0.05) return false;
+          out.x = -side * 0.9; out.z = 0.3; return true;
+        });
+      },
       slider: function (d) {  // wall sliding across the lane. h < 1.1 can be jumped over.
         var m = dynBox(d.w, d.h, 0.9, d.color || "#7C5CFA"), s = mkSolid(0, 1, 0, 1, 0, 1, { mesh: m, kind: "slider", hurt: true });
         var upd = function () {
-          var nx = d.cx + d.amp * Math.sin(simT * d.speed + d.phase), ox = s.cx, oy = s.cy, oz = s.cz;
+          var nx = d.fn ? d.fn(simT) : d.cx + d.amp * Math.sin(simT * d.speed + d.phase), ox = s.cx, oy = s.cy, oz = s.cz;
           setBox(s, nx, d.y + d.h / 2, -d.f, d.w / 2, d.h / 2, 0.45); s.dx = s.cx - ox; s.dy = 0; s.dz = 0; s.vx = s.dx / Math.max(1 / 240, lastDt); if (ox === 0 && oz === 0) { s.dx = 0; s.vx = 0; } m.position.set(nx, d.y + d.h / 2, -d.f);
         };
         updaters.push(upd); upd(); dyn.push(s); return s;
@@ -615,7 +646,8 @@
         if (p.grounded && p.wasGround && p.gs && p.gs.pad && p.gs.walk && state === "race") { p.padUp = true; p.vy = 20; p.grounded = false; p.gs = null; sfx.pad(); burst(p.x, p.y - PH, p.z, 12, ["#3DDC84", "#FFFFFF"], 3, 0.18, 0.6, 4); }
         p.wasGround = p.grounded;
         // hazards
-        if (state === "race") { for (var hi = 0; hi < hazards.length; hi++) { if (hazards[hi](p, kb)) { hurt(kb.x, kb.z, 12); break; } } }
+        if (state === "race") { for (var hi = 0; hi < hazards.length; hi++) { if (hazards[hi](p, kb)) { if (kb.soft) { kb.soft = false; if (p.bump <= 0) { var sx = Math.abs(kb.x) < .5 ? (kb.x < 0 ? -.5 : .5) : kb.x; p.vx = sx * 10; p.vz = kb.z * 6;   /* a head-on hit glances you off to the side, so you are not bounced back again and again */ p.vy = Math.max(p.vy, 4); p.grounded = false; p.gs = null; p.dive = false; p.bump = 0.3; sfx.pad(); } } else hurt(kb.x, kb.z, 12); break; } } }
+        p.bump = Math.max(0, (p.bump || 0) - h);   // a bumper bounce counts once
         // void
         if (p.y < -13 && state === "race") respawn();
         // facing
