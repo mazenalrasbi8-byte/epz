@@ -252,7 +252,10 @@
         var t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.NearestFilter; t.colorSpace = T.SRGBColorSpace; texs.push(t);
         var w = d.x1 - d.x0, len = d.f1 - d.f0, th = d.th || 1, ang = Math.atan2(-(d.vx || 0), d.vf || 0); t.repeat.set(w / 2, len / 2); t.center.set(.5, .5); t.rotation = ang;
         var topM = new T.MeshLambertMaterial({ map: t }); mats["belt" + Math.random()] = topM;
-        var m = new T.Mesh(boxGeo(w, th, len), [matFor("#2A2F36"), matFor("#2A2F36"), topM, matFor("#2A2F36"), matFor("#2A2F36"), matFor("#2A2F36")]); m.position.set((d.x0 + d.x1) / 2, d.top - th / 2, -(d.f0 + d.f1) / 2); m.receiveShadow = true; scene.add(m);
+        // a stock box: it has one group per face, which this 6-material mesh needs (the merged boxGeo box has none, so the belt drew nothing);
+        // white vertex colours because the side materials use vertexColors
+        var bg = new T.BoxGeometry(w, th, len); bg.setAttribute("color", new T.Float32BufferAttribute(new Array(bg.attributes.position.count * 3).fill(1), 3)); geos.push(bg);
+        var m = new T.Mesh(bg, [matFor("#2A2F36"), matFor("#2A2F36"), topM, matFor("#2A2F36"), matFor("#2A2F36"), matFor("#2A2F36")]); m.position.set((d.x0 + d.x1) / 2, d.top - th / 2, -(d.f0 + d.f1) / 2); m.receiveShadow = true; scene.add(m);
         var s = mkSolid(d.x0, d.x1, d.top - th, d.top, -d.f1, -d.f0, { belt: [d.vx || 0, -(d.vf || 0)] }); solids.push(s); gridAdd(s);
         var sp = Math.hypot(d.vx || 0, d.vf || 0) / 2; updaters.push(function (dt) { t.offset.y -= sp * dt; });
         return s;
