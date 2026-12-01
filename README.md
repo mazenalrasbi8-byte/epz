@@ -11,6 +11,7 @@ A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
   (change the teacher key in it first). Without it the game still works and keeps results on the phone.
 - The card duel is unchanged and reachable from the Gate Rush screen (`#duel`).
 - More maps later: add a file that registers `GR.maps.<id>` (see `gaterush/map-fort.js`); the engine does not change.
+- Map check (developer tool, not linked from the site): serve the folder and open `gaterush/check-maps.html`. It builds every map in Normal and Easy parkour and reports whether the finish can be reached, how hard the hardest required jump is in each stretch between gates, whether any question gate can be skipped, fairness warnings, and obstacles that repeat across maps. Run it after every map change.
 
 ## Easy Level course (`#easy`)
 
