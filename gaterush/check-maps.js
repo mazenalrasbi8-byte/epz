@@ -47,7 +47,7 @@
       pad: function (d) { return solid(d.x - d.w / 2, d.x + d.w / 2, d.f - d.d / 2, d.f + d.d / 2, d.y - 0.5, d.y, "pad"); },   // the map sets .walk on it for a walk-on pad
       sweeper: function (d) { W.hazards.push({ k: "sweeper", f: d.f, x: d.x, y: d.y, r: d.len, period: 2 * Math.PI / Math.abs(d.speed || 1) }); return {}; },
       hammer: function (d) { W.hazards.push({ k: "hammer", f: d.f, x: d.x, y: d.y, r: d.len * Math.sin(Math.abs(d.amp)), period: 2 * Math.PI / Math.abs(d.speed || 1) }); },
-      ball: function (d) { W.hazards.push({ k: "ball", f: (d.f0 + d.f1) / 2, f0: d.f0, f1: d.f1, x: d.x, y: d.y, speed: d.speed }); },
+      ball: function (d) { W.hazards.push({ k: "ball", f: (d.f0 + d.f1) / 2, f0: d.f0, f1: d.f1, x: d.x, y: d.y, speed: d.speed, br: d.r || 1 }); },
       slider: function (d) { W.hazards.push({ k: d.h < 1.1 ? "low wall" : "wall", f: d.f, x: d.cx, y: d.y, r: d.amp + d.w / 2, period: 2 * Math.PI / Math.abs(d.speed || 1) }); return {}; },
       belt: function (d) { var s = solid(d.x0, d.x1, d.f0, d.f1, d.top - (d.th || 1), d.top, "belt"); s.vf = d.vf || 0; s.vx = d.vx || 0; return s; },
       ice: function (x0, x1, f0, f1, top, th) { return solid(x0, x1, f0, f1, top - (th || 1), top, "ice"); },
@@ -244,6 +244,30 @@
   /* ---------------- 4. fairness rules ---------------- */
   function fairness(W) {
     var out = [];
+    // a boulder run should leave no line a runner can hold (along a rail or between two lanes) and never meet a boulder
+    var runs = {};
+    W.hazards.forEach(function (h) { if (h.k === "ball") { var k = h.f0.toFixed(1) + "," + h.f1.toFixed(1) + "," + h.y.toFixed(1); (runs[k] || (runs[k] = [])).push(h); } });
+    Object.keys(runs).forEach(function (k) {
+      var bs = runs[k], b0 = bs[0], fm = (b0.f0 + b0.f1) / 2;
+      var floor = W.solids.filter(function (s) { return fm > s.f0 && fm < s.f1 && Math.abs(s.y1 - b0.y) < 0.05 && s.x0 <= b0.x && s.x1 >= b0.x; }).sort(function (a, b) { return (b.x1 - b.x0) - (a.x1 - a.x0); })[0];
+      if (!floor) return;
+      var lo = floor.x0 + PR, hi = floor.x1 - PR, iv = bs.map(function (b) { var r = b.br + PR - 0.05; return [b.x - r, b.x + r]; }).sort(function (a, b) { return a[0] - b[0]; });
+      var at = lo, safe = [];
+      iv.forEach(function (v) { if (v[0] > at + 0.05) safe.push([at, Math.min(v[0], hi)]); at = Math.max(at, v[1]); });
+      if (at < hi - 0.05) safe.push([at, hi]);
+      safe = safe.filter(function (s) { return s[1] - s[0] > 0.05; });
+      // a boulder hit throws you about 7 units back: there must be floor behind the point where the boulders stop
+      var back = bs.some(function (b) {
+        for (var k = 1; k <= 8; k++) { var ff = b.f0 - k; if (!W.solids.some(function (s) { return b.x >= s.x0 && b.x <= s.x1 && ff >= s.f0 && ff <= s.f1 && Math.abs(s.y1 - b.y) < 0.5; })) return true; }
+        return false;
+      });
+      // how many boulders a runner meets in one lane per second: (run speed + boulder speed) / loop length. The original maps sat
+      // near 0.5; above 0.8 the run becomes a wall you cannot slip through
+      var meet = Math.max.apply(null, bs.map(function (b) { return (MAXSP + Math.abs(b.speed || 0)) / Math.max(0.1, b.f1 - b.f0); }));
+      if (meet > 0.8) out.push("boulders at f " + b0.f0.toFixed(0) + " meet a runner " + meet.toFixed(2) + " times a second in each lane (too dense; above 0.8 — make the run longer or slower)");
+      if (back) out.push("a boulder hit at the start of the run at f " + b0.f0.toFixed(0) + " can knock a runner back into a pit (leave 8 units of floor behind it)");
+      if (safe.length) out.push("the boulder run at f " + b0.f0.toFixed(0) + "–" + b0.f1.toFixed(0) + " can be passed without dodging by keeping to x " + safe.map(function (s) { return s[0].toFixed(1) + "…" + s[1].toFixed(1); }).join(" or "));
+    });
     W.hazards.forEach(function (h) {
       var near = function (f) { return h.k === "ball" ? f >= h.f0 - 2 && f <= h.f1 + 2 : Math.abs(f - h.f) < 3 + (h.r || 0) * 0.3; };
       W.cps.forEach(function (c) { if (near(c.f) && Math.abs(c.y - h.y) < 2) out.push("a " + h.k + " is right next to the checkpoint at f " + c.f.toFixed(0) + " (you respawn into it)"); });
@@ -253,6 +277,17 @@
     W.solids.forEach(function (s) {
       if (s.k === "belt" && Math.max(Math.abs(s.vf), Math.abs(s.vx)) >= 4.5) out.push("a belt at f " + s.f0.toFixed(0) + " moves at " + Math.max(Math.abs(s.vf), Math.abs(s.vx)).toFixed(1) + " (half the run speed or more)");
       if (s.k === "tile" && s.on - 0.12 < 2) out.push("blinking tiles at f " + s.f0.toFixed(0) + " stay up for only " + (s.on - 0.12).toFixed(1) + " s");
+    });
+    // a full-speed jump from the end of a floor travels about 6.8: if that lands in the next gap (a short stepping stone),
+    // the jump only works as a careful short hop
+    var floors = W.solids.filter(function (s) { return s.x1 - s.x0 >= 1.5 && /floor|faller|ice|belt|spin/.test(s.k); });
+    function onFloor(x, f, y) { return floors.some(function (s) { return x >= s.x0 && x <= s.x1 && f >= s.f0 - PR && f <= s.f1 + PR && Math.abs(s.y1 - y) < 0.6; }); }
+    floors.forEach(function (s) {
+      var x = (s.x0 + s.x1) / 2, y = s.y1;
+      if (onFloor(x, s.f1 + 0.6, y) || s.f1 - s.f0 < 1) return;   // no gap after this floor
+      if (!floors.some(function (o) { return x >= o.x0 && x <= o.x1 && o.f0 > s.f1 && o.f0 < s.f1 + 4.5 && Math.abs(o.y1 - y) < 0.6; })) return;   // nothing level to jump to straight ahead
+      var lands = [6.3, 6.8, 7.2].every(function (dd) { return onFloor(x, s.f1 + dd, y); });
+      if (!lands) out.push("a full-speed jump from the edge at f " + s.f1.toFixed(1) + " (x " + x.toFixed(1) + ") comes down in a gap: the next platform is too short to land on without a short hop");
     });
     W.zones.forEach(function (z) { if (Math.abs(z.fx) >= 4 || Math.abs(z.fb) >= 4) out.push("wind at f " + z.f0.toFixed(0) + " pushes at " + Math.max(Math.abs(z.fx), Math.abs(z.fb)).toFixed(1)); });
     return out.filter(function (x, i, a) { return a.indexOf(x) === i; });

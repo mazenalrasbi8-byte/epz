@@ -153,22 +153,41 @@
     build: function (B, o) {
       var K = GR.kits.w1, C = GR.course(B, o, { side: K.side(["bones", "rock", "cactus", "tent", "rock", "cactus"], ["#E8C98F", "#B9885A"]), arch: K.arch("#B9885A") }, { deck: "#E3C08A", deck2: "#C79A62", under: "#9C7A4A", trim: "#E8590C", rail: "#A67B50", plat: "#C9A46A", plat2: "#E8590C", low: "#B3262A" });
       
+      // Boulder dig: boulders roll down long runs that cover the whole floor (rails included), so there is no line you can hold to
+      // skip them: you dodge by timing. Between the runs come dig pits to jump, and the crumbling ledges are saved for the climb out.
+      // Boulder density is kept near the original maps: a runner meets about 0.6 boulders a second in a lane (0.77 in the finale).
       C.start();
-      C.balls(40);
+      // 1 · four slow boulder lanes on a wide floor: learn to step aside at the right moment
+      C.balls(32, { lanes: [[-3.4, 5.5, 0], [-1.15, 5.5, .5], [1.15, 5.5, .25], [3.4, 5.5, .75]] });
       C.gate();
-      C.fallers(3);
+      // 2 · drop into the trench: a narrow floor and three lanes, so there is less room to step aside
+      C.gap(1.2); C.drop(1.5);
+      C.deck(3, { w: 7 });   // a landing, so a boulder hit cannot knock you back into the gap
+      C.balls(32, { w: 7, lanes: [[-2, 6, 0], [0, 6, .33], [2, 6, .67]] });
       C.gate();
-      C.stairs(4, .4);
-      C.lows(2);
+      // 3 · dig pits: three pits to jump, up onto a ledge and back down
+      C.deck(5);
+      C.gap(2.4); C.drop(-.8); C.deck(5);
+      C.gap(2.8); C.drop(.8); C.deck(5);
+      C.gap(3); C.deck(5);
       C.gate();
-      C.balls(36, { lanes: [[-3, 8, 0], [0, 9, .4], [3, 8, .7], [-1.5, 10, .2]] });
+      // 4 · choice: stepping stones over a pit, or a lane with boulders rolling down it
+      C.lanes(28, { k: "stones", n: 3 }, { k: "balls", n: 2, speed: 7 });
       C.gate();
-      C.drop(1.6);
-      C.fallers(4);
+      // 5 · the big boulders: larger, in the trench, then a wider pit
+      C.balls(32, { w: 8, r: 1.4, lanes: [[-2.2, 6, 0], [0, 6, .33], [2.2, 6, .67]] });
+      C.gap(2.9);
+      C.deck(4);
       C.gate();
+      // 6 · climb out of the trench, then jump the last pit
       C.stairs(3, 1);
+      C.gap(2.7);
+      C.deck(6);
       C.gate();
-      C.balls(30);
+      // 7 · finale: a climb of crumbling ledges, then the fastest boulder run at the top
+      C.fallers(5, { rise: .8 });
+      C.deck(4);   // a landing at the top, so a boulder hit cannot knock you back down the climb
+      C.balls(30, { lanes: [[-3.5, 8.5, 0], [-1.75, 9, .15], [0, 8.5, .35], [1.75, 9, .85], [3.5, 8.5, .7]] });
       C.finish();
     }
   };
