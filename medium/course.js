@@ -93,7 +93,7 @@
     var id = partId(sk, n); if (E.parts[id]) return Promise.resolve(E.parts[id]);
     if (loading[id]) return loading[id];
     return loading[id] = new Promise(function (ok, bad) {
-      var s = document.createElement("script"); s.src = "medium/data/" + id + ".js?v=1"; s.async = true;
+      var s = document.createElement("script"); s.src = "medium/data/" + id + ".js?v=" + (window.EPZ_VERSION || 1); s.async = true;
       s.onload = function () { E.parts[id] ? ok(E.parts[id]) : bad(new Error("missing " + id)); }; s.onerror = function () { bad(new Error("load " + id)); };
       document.head.appendChild(s);
     }).catch(function (e) { delete loading[id]; throw e; });

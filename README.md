@@ -22,3 +22,6 @@ A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
 - A skill goes live when its files exist and it is added to `E.READY` in `easy/course.js`. Written so far: Grammar (7), Vocabulary (8), Reading (5), Listening (5), Build Sentences (5), Story Order (5) and Fix the Mistake (5): all 7 skills, 40 topics, 200 tests, 2,000 questions.
 - Check content before merging: see `easy/validate.js`.
 - Tests are normal EPZ activities (ids `ez-<skill>-<part>-<test>`), so points, streaks, badges and the ranking work as before. Retakes only earn points for answers that beat the best score.
+## Updates reach every phone
+
+The site version is `window.EPZ_VERSION` in `index.html` and must match `version.json`. Raise both on every change (see CLAUDE.md). Open pages check `version.json` and update themselves at a safe moment (never during a game); saved progress is never touched. The version is shown at the bottom of the home screen.

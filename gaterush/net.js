@@ -129,7 +129,7 @@
     var g = (H().me().grade || "9"), key = g + "/" + topic;
     if (topicCache[key]) return Promise.resolve(topicCache[key]);
     // one file per grade and world (World 1 = the tenses), e.g. gaterush/q-g9-w1.json
-    var get = function (gr) { return fetch("gaterush/q-g" + gr + "-w1.json?v=1").then(function (r) { if (!r.ok) throw new Error("no " + gr); return r.json(); }).then(function (d) { if (!d.topics || !d.topics[topic]) throw new Error("no topic"); return d.topics[topic]; }); };
+    var get = function (gr) { return fetch("gaterush/q-g" + gr + "-w1.json?v=" + (window.EPZ_VERSION || 1)).then(function (r) { if (!r.ok) throw new Error("no " + gr); return r.json(); }).then(function (d) { if (!d.topics || !d.topics[topic]) throw new Error("no topic"); return d.topics[topic]; }); };
     return get(g).catch(function () { return get("9"); }).then(function (d) { topicCache[key] = d; return d; });
   };
   function seenKey(k) { return "gr-seen-" + k; }

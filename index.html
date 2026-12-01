@@ -2229,6 +2229,12 @@ body {
 .wd-modes~.wd-sub{padding-top:8px}
 @media (max-width:420px){.wd .cz-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.wd .cz-thumb{height:84px}.wd .cz-opt.tall .cz-thumb{height:108px}.wd-mode-l{font-size:.74rem}}
 @media (min-width:860px){.wd{display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:22px;align-items:start}.wd .cz-make{position:sticky;top:8px}.wd .cz-stage-wrap{height:480px;max-width:none}.wd .wd-search{margin-top:4px}}
+/* epz-patch:update — "Update ready" bar and the version line */
+.epz-upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom, 0px));z-index:9999;display:flex;align-items:center;gap:8px;width:min(92vw,460px);padding:10px 10px 10px 14px;background:#17224D;color:#fff;border-radius:16px;box-shadow:0 6px 0 rgb(0 0 0 / .25);font-weight:700;font-size:.9rem}
+.epz-upd span{flex:1;line-height:1.3}
+.epz-upd-go{border:0;border-radius:12px;background:#FFD83D;color:#2B2300;font:inherit;font-weight:800;padding:8px 14px;cursor:pointer}
+.epz-upd-x{border:0;background:transparent;color:#fff;font:inherit;font-size:1rem;padding:6px 8px;cursor:pointer;opacity:.75}
+.epz-ver{text-align:center;font-size:.72rem;color:#7A84A8;margin:18px 0 8px}
 </style>
 </head>
 <body>
@@ -2237,6 +2243,10 @@ body {
 <nav id="tabbar" class="tabbar" aria-label="Main" hidden></nav>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <div id="modal-root"></div>
+<script>
+/* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
+window.EPZ_VERSION = "2026.12.01.01";
+</script>
 <script>
 (() => {
   // src/extra/h.js
@@ -4888,6 +4898,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       } catch {
       }
   }
+  window.__epzSave = () => { try { save(); } catch (e) {} };   /* epz-patch:update */
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(state)), storageOk = !0;
@@ -6254,7 +6265,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     if (grReady) return grReady;
     const files = ["net", "avatar", "engine", "map-fort", "ui"];
     return grReady = Promise.all(files.map((f) => new Promise((ok, bad) => {
-      const s = document.createElement("script"); s.src = `gaterush/${f}.js?v=17`; s.async = !1; s.onload = ok; s.onerror = () => bad(new Error("load " + f)); document.head.appendChild(s);
+      const s = document.createElement("script"); s.src = `gaterush/${f}.js?v=${window.EPZ_VERSION}`; s.async = !1; s.onload = ok; s.onerror = () => bad(new Error("load " + f)); document.head.appendChild(s);
     }))).catch((e) => { grReady = null; throw e; });
   }
   function grHost() {
@@ -7041,7 +7052,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     return luckLoadP || (luckLoadP = Promise.all([["avatar", 13], ["luckybox", 1]].map(([f, v]) => new Promise((ok, bad) => {
       if (document.querySelector(`script[data-lb="${f}"]`)) return ok();
       const s = document.createElement("script");
-      s.src = `gaterush/${f}.js?v=${v}`, s.dataset.lb = f, s.async = !1, s.onload = ok, s.onerror = () => bad(new Error("load " + f)), document.head.appendChild(s);
+      s.src = `gaterush/${f}.js?v=${window.EPZ_VERSION}`, s.dataset.lb = f, s.async = !1, s.onload = ok, s.onerror = () => bad(new Error("load " + f)), document.head.appendChild(s);
     }))).then(() => grHost().loadThree()).catch((e) => {
       throw luckLoadP = null, e;
     }));
@@ -7096,7 +7107,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function easyLoad() {
     return easyReady || (easyReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "easy/course.js?v=3", s.onload = () => {
+      s.src = "easy/course.js?v=" + window.EPZ_VERSION, s.onload = () => {
         EPZ_EASY.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7111,7 +7122,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function mediumLoad() {
     return mediumReady || (mediumReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "medium/course.js?v=9", s.onload = () => {
+      s.src = "medium/course.js?v=" + window.EPZ_VERSION, s.onload = () => {
         EPZ_MEDIUM.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7126,7 +7137,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function hardLoad() {
     return hardReady || (hardReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "hard/course.js?v=9", s.onload = () => {
+      s.src = "hard/course.js?v=" + window.EPZ_VERSION, s.onload = () => {
         EPZ_HARD.init({
           get app() { return app; }, go: (h) => go(h), toast: (...a) => toast(...a), icon: (...a) => icon(...a), confetti: (n) => confetti(n), fmtNum: (n) => fmtNum(n), speak: (t2, r) => speak(t2, r),
           state: () => state, save: () => save(), SKILLS2, BADGES, mountQuestion: (q, area, ctx) => mountQuestion(q, area, ctx), foot: () => courseFoot()
@@ -7148,7 +7159,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function practiceLoad() {
     return practiceReady || (practiceReady = new Promise((ok, bad) => {
       const s = document.createElement("script");
-      s.src = "practice.js?v=1", s.onload = () => {
+      s.src = "practice.js?v=" + window.EPZ_VERSION, s.onload = () => {
         EPZ_PRACTICE.init({
           get app() { return app; }, icon: (...a) => icon(...a), SKILLS2, foot: () => courseFoot(),
           topbar: () => `<header class="top"><div class="brand"><span class="logo-mark" aria-hidden="true">E</span><span>English Practice Zone</span></div><span class="duo-chips">${duoChips()}<a class="pts-chip" href="#dashboard" aria-label="${fmtNum(totalPoints())} points. Open my dashboard">${icon("star", 16)}<b>${fmtNum(totalPoints())}</b></a></span></header>`,
@@ -9679,7 +9690,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       if (on || failed) return;
       try { var t = document.createElement("canvas"); if (!(t.getContext("webgl2") || t.getContext("webgl"))) throw 0; } catch (e) { failed = true; czFallbackOn(); return; }
       var js = function (src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); };
-      var model = Promise.all([window.GR && window.GR.avatar ? 0 : js("gaterush/avatar.js?v=13"), window.GR && window.GR.bossModel ? 0 : js("gaterush/bosses.js?v=1")]);
+      var model = Promise.all([window.GR && window.GR.avatar ? 0 : js("gaterush/avatar.js?v=" + window.EPZ_VERSION), window.GR && window.GR.bossModel ? 0 : js("gaterush/bosses.js?v=" + window.EPZ_VERSION)]);
       Promise.all([import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"), model]).then(function (res) {
         var mod = res[0]; T = mod; init(); on = true; document.documentElement.classList.remove("cz3-wait"); document.documentElement.classList.add("cz3-on"); window.dispatchEvent(new Event("cz3ready"));
         scan(); new MutationObserver(function () { clearTimeout(scan.t); scan.t = setTimeout(scan, 20); }).observe(document.documentElement, { childList: true, subtree: true });
@@ -10403,6 +10414,75 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   start();
 })();
 
+</script>
+<script>
+/* epz-patch:update — keeps every phone on the newest EPZ without clearing anything.
+   Why it is needed: EPZ is one page that students rarely reload (they move with #links), and phones and in-app browsers
+   (WhatsApp, Instagram) keep old copies of that page. So the page asks version.json (never cached) whether a newer
+   version is out: when it opens, when the student comes back to the tab, and every 10 minutes.
+   If one is out: on a quiet screen EPZ saves and reloads itself at once; during a game, lesson or other activity it waits,
+   and once the student is free it shows a small "Update ready" bar with an Update button.
+   The reload goes to a new address (?u=version), which no cache can answer with the old page. Saved progress lives in
+   localStorage and is never touched; a guard stops repeated reloads if a phone still gets an old copy. */
+(function () {
+  var V = window.EPZ_VERSION || "", KEY = "epz-update-try", latest = null, bar = null, hidden = 0;
+  try { if (/[?&]u=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+  var QUIET = { "": 1, home: 1, dashboard: 1, ranking: 1, skills: 1, book: 1, gaterush: 1, easy: 1, medium: 1, hard: 1, practice: 1, words: 1, streak: 1 };
+  function playing() {
+    var b = document.body; if (!b) return true;
+    if (b.classList.contains("playing") || b.classList.contains("grx-playing") || b.classList.contains("cz-arena-on")) return true;
+    return !!document.querySelector(".lz-play, .grx-stage, .lbx");
+  }
+  function busy() {
+    if (playing()) return true;
+    var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    return !!document.querySelector(".modal, .modal-back, [role=dialog]");
+  }
+  function quiet() { return !busy() && QUIET[location.hash.replace(/^#/, "")] === 1; }
+  function newer(a, b) { return String(a) > String(b); }
+  function tried() { try { var o = JSON.parse(sessionStorage.getItem(KEY) || "null"); return o && o.v === latest && Date.now() - o.at < 5 * 60e3; } catch (e) { return false; } }
+  function apply() {
+    if (playing()) return;
+    try { window.__epzSave && window.__epzSave(); } catch (e) {}
+    try { sessionStorage.setItem(KEY, JSON.stringify({ v: latest, at: Date.now() })); } catch (e) {}
+    location.replace(location.pathname + "?u=" + encodeURIComponent(latest) + location.hash);
+  }
+  function hideBar() { if (bar) { bar.remove(); bar = null; } }
+  function showBar() {
+    if (bar || Date.now() < hidden) return;
+    bar = document.createElement("div"); bar.className = "epz-upd"; bar.setAttribute("role", "status");
+    bar.innerHTML = '<span>✨ A new version of EPZ is ready.</span><button type="button" class="epz-upd-go">Update</button><button type="button" class="epz-upd-x" aria-label="Later">✕</button>';
+    bar.querySelector(".epz-upd-go").onclick = function () { if (playing()) return; bar.querySelector("span").textContent = "Updating… your progress is saved."; apply(); };
+    bar.querySelector(".epz-upd-x").onclick = function () { hidden = Date.now() + 10 * 60e3; hideBar(); };
+    document.body.appendChild(bar);
+  }
+  function decide() {
+    if (!latest || !newer(latest, V)) return hideBar();
+    if (quiet() && !tried()) return apply();
+    if (playing()) return hideBar();      // never during a game: the bar appears once it is over
+    showBar();
+  }
+  function check() {
+    if (document.hidden || !window.fetch) return;
+    fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.v) { latest = String(d.v); decide(); } }).catch(function () {});
+  }
+  setTimeout(check, 1500);
+  setInterval(check, 10 * 60e3);
+  setInterval(function () { latest && decide(); }, 4000);   // a finished game or a closed lesson lets the update happen
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) check(); });
+  window.addEventListener("hashchange", function () { latest && setTimeout(decide, 300); });
+  // the version, in small print at the bottom of the home screen (to check a student's phone)
+  function stamp() {
+    var app = document.getElementById("app"), h = location.hash.replace(/^#/, "");
+    if (!app || (h !== "" && h !== "home") || app.querySelector(".epz-ver")) return;
+    var p = document.createElement("p"); p.className = "epz-ver"; p.textContent = "EPZ version " + V; app.appendChild(p);
+  }
+  var app0 = document.getElementById("app");
+  if (app0 && window.MutationObserver) new MutationObserver(function () { clearTimeout(stamp.t); stamp.t = setTimeout(stamp, 60); }).observe(app0, { childList: true });
+  setTimeout(stamp, 800);
+})();
 </script>
 </body>
 </html>
