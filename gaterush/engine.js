@@ -514,7 +514,7 @@
     function onDoor(s) {
       var g = s.door.gate, idx = s.door.idx;
       if (g.first < 0) {
-        g.first = idx; var ok = idx === g.q.correct; R.answers.push({ q: g.q.prompt, ok: ok });
+        g.first = idx; var ok = idx === g.q.correct; R.answers.push({ q: g.q.prompt, ok: ok, a: g.q.options[idx], r: g.q.options[g.q.correct] });
         if (ok) { R.correct++; } else { R.wrong++; }
       }
       if (idx === g.q.correct) {

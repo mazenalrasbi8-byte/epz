@@ -2245,7 +2245,223 @@ body {
 <div id="modal-root"></div>
 <script>
 /* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
-window.EPZ_VERSION = "2026.12.01.01";
+window.EPZ_VERSION = "2026.12.01.02";
+</script>
+<script>
+/* epz-patch:log — activity log for the Teacher panel analytics (see epz-analytics.sql).
+   Every activity a student does (a course test, a quick round, a Book lesson, Boss Rush, Boss Battle, Lucky Box,
+   Word of the Day, Gate Rush) becomes one record: what, when, how long, score, right and wrong answers, and the
+   questions answered wrongly. Time on EPZ is counted while the page is open and used.
+   Records wait in localStorage ("epz-log-q") and are sent in small batches with the student's EPZ id, so a refresh
+   or a lost connection never loses or doubles a record (each record has its own id). The first time, real past
+   results saved on the phone are sent once, marked as phone history.
+   It only reads the student's progress; it never changes or clears it. If epz-analytics.sql has not been run yet,
+   records are kept (up to 600) and sent later. */
+(function () {
+  var QK = "epz-log-q", OK = "epz-log-open", SK = "epz-log-start", HK = "epz-log-hist", BK = "epz-log-off", VK = "epz-log-visits";
+  var SB_URL = "https://vevjzvtbcuzubullytek.supabase.co", SB_KEY = "sb_publishable_RBefpO-KlMXVswqgqZbVPg_A9U7USNc";
+  var MAXQ = 600, run = null, flushT = null, sending = false;
+  function get(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function raw(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+  function uid() { var a = new Uint8Array(8); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < 8; i++) a[i] = Math.random() * 256 | 0; } return Array.prototype.map.call(a, function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
+  function iso(ms) { return new Date(ms == null ? Date.now() : ms).toISOString(); }
+  function cut(s, n) { s = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function st() { try { return (window.__epzState && window.__epzState()) || {}; } catch (e) { return {}; } }
+  var queue = get(QK, []); if (!Array.isArray(queue)) queue = [];
+  if (!raw(SK)) put(SK, iso());
+  var START = get(SK, iso());
+
+  // what kind of activity an activity id is
+  function modeOf(aid) {
+    aid = String(aid || "");
+    var m = /^(ez|md|hd)-([a-z]+)-(\d+)-(\d+)$/.exec(aid);
+    if (m) return { mode: { ez: "easy", md: "medium", hd: "hard" }[m[1]], skill: m[2], topic: m[2] + "-" + m[3], test: +m[4] };
+    if (aid === "quick") return { mode: "quick", skill: "mix" };
+    if (/^book-/.test(aid)) return { mode: "book", topic: aid.slice(5) };
+    return { mode: "skills", topic: aid };
+  }
+
+  function save() { if (queue.length > MAXQ) queue = queue.slice(queue.length - MAXQ); put(QK, queue); }
+  function push(ev) {
+    ev.u = (ev.u || 0) + 1;
+    for (var i = 0; i < queue.length; i++) if (queue[i].eid === ev.eid) { queue[i] = ev; save(); soon(); return; }
+    queue.push(ev); save(); soon();
+  }
+  function soon(ms) { clearTimeout(flushT); flushT = setTimeout(flush, ms == null ? 4000 : ms); }
+
+  // ---------------------------------------------------------------- one activity (a "run")
+  function persist() { if (run) put(OK, run); else try { localStorage.removeItem(OK); } catch (e) {} }
+  function toEvent(r, status, at) {
+    var ex = r.x || {};
+    if (r.m && r.m.length) ex.m = r.m;
+    if (r.sk && Object.keys(r.sk).length) ex.sk = r.sk;
+    if (r.title) ex.title = r.title;
+    if (r.aid) ex.aid = r.aid;
+    var end = at || Date.now();
+    return { eid: r.eid, kind: "run", mode: r.mode, skill: r.skill || "", topic: r.topic || "", level: r.level || "", started_at: iso(r.t0), ended_at: iso(end),
+      dur_s: Math.max(0, Math.min(10800, Math.round((end - r.t0) / 1000))), score: r.score || 0, correct: r.c, wrong: r.w, status: status, extra: ex };
+  }
+  var api = {};
+  api.begin = function (o) {
+    if (run) api.end("quit", null, true);
+    var info = o.aid ? modeOf(o.aid) : {};
+    run = { eid: "r-" + uid(), mode: o.mode || info.mode || "skills", skill: o.skill || info.skill || "", topic: o.topic || info.topic || "", level: o.level || "",
+      aid: o.aid || "", title: cut(o.title || "", 80), t0: Date.now(), at: Date.now(), h: location.hash, c: 0, w: 0, m: [], sk: {}, x: o.extra || {} };
+    persist();
+  };
+  // one answer: ok, the question, what the student gave, the right answer, its skill
+  api.answer = function (ok, q, given, right, skill) {
+    if (!run) return;
+    ok ? run.c++ : run.w++;
+    var s = skill || run.skill || "other", k = run.sk[s] || (run.sk[s] = [0, 0]); k[1]++; ok && k[0]++;
+    if (!ok && run.m.length < 25) {
+      var p = q && typeof q === "object" ? (q.prompt || (q.items ? "Put these in order" : q.pairs ? "Match the pairs" : "")) : q;
+      run.m.push({ q: cut(p, 160), a: cut(given, 80), r: cut(right, 80), s: s });
+    }
+    run.at = Date.now(); persist();
+  };
+  // implicit: the student only navigated away (not a Quit button), so a run with no answers in the first 15 s is not kept
+  api.end = function (status, o, implicit) {
+    if (!run) return;
+    o = o || {};
+    if (o.correct != null) run.c = o.correct;
+    if (o.wrong != null) run.w = o.wrong;
+    if (o.score != null) run.score = o.score;
+    if (o.skill) run.skill = o.skill;
+    if (o.level) run.level = o.level;
+    if (o.extra) for (var k in o.extra) run.x[k] = o.extra[k];
+    var r = run; run = null; persist();
+    if (implicit && r.c + r.w === 0 && Date.now() - r.t0 < 15000) return;   // only opened and left at once
+    push(toEvent(r, status || "done"));
+  };
+  api.note = function (extra) { if (run && extra) for (var k in extra) run.x[k] = extra[k]; };
+  // recordRound(): every scored round of the site passes here, so no finished round is ever missed
+  api.round = function (row) {
+    var info = modeOf(row.aid), o = { correct: row.c, wrong: row.i, score: row.pts, skill: row.skill, level: row.level };
+    if (!run || (run.aid && run.aid !== row.aid)) api.begin({ aid: row.aid, skill: row.skill, level: row.level });
+    if (!run.skill || run.skill === "mix") o.skill = row.skill;
+    if (row.sk) o.extra = { skc: row.sk };
+    if (info.test) o.extra = Object.assign(o.extra || {}, { test: info.test });
+    api.end("done", o);
+  };
+  // a one-off record (Word of the Day answer, a reward …)
+  api.event = function (o) {
+    var t = o.at ? Date.parse(o.at) : Date.now();
+    push({ eid: o.eid || "e-" + uid(), kind: o.kind || "run", mode: o.mode, skill: o.skill || "", topic: cut(o.topic || "", 80), level: o.level || "", started_at: iso(o.t0 || t), ended_at: iso(t),
+      dur_s: o.dur_s || 0, score: o.score || 0, correct: o.correct || 0, wrong: o.wrong || 0, status: o.status || "done", extra: o.extra || null });
+  };
+
+  // a page that was closed in the middle of an activity: saved as "interrupted" with what was done so far
+  (function () { var o = get(OK, null); if (o && o.eid && o.t0) { try { localStorage.removeItem(OK); } catch (e) {} if (o.c + o.w > 0 || Date.now() - o.t0 > 20000) push(toEvent(o, "interrupted", o.at || o.t0)); } })();
+  // leaving an activity by a link or the back button counts as "quit"
+  window.addEventListener("hashchange", function () {
+    var h0 = run && run.h; if (!run) return;
+    setTimeout(function () { if (run && run.h === h0 && location.hash !== h0 && !document.body.classList.contains("playing") && !document.body.classList.contains("grx-playing") && !document.querySelector(".lz-play")) api.end("quit", null, true); }, 600);
+  });
+
+  // ---------------------------------------------------------------- time on EPZ (counted only while the page is visible and used)
+  var sess = null, lastUse = Date.now(), TICK = 15000;
+  ["pointerdown", "keydown", "touchstart", "scroll"].forEach(function (e) { window.addEventListener(e, function () { lastUse = Date.now(); }, { passive: true, capture: true }); });
+  function newSess() { sess = { eid: "s-" + uid(), t0: Date.now(), last: Date.now(), dur: 0 }; }
+  function sessEvent() {
+    if (!sess || sess.dur < 15) return;
+    push({ eid: sess.eid, kind: "session", mode: "app", started_at: iso(sess.t0), ended_at: iso(sess.last), dur_s: sess.dur, status: "done", correct: 0, wrong: 0, score: 0 });
+  }
+  setInterval(function () {
+    if (document.hidden) return;
+    var active = Date.now() - lastUse < 90000 || run || document.body.classList.contains("grx-playing") || document.body.classList.contains("playing");
+    if (!active) return;
+    if (!sess || Date.now() - sess.last > 30 * 60e3) { sessEvent(); newSess(); }
+    sess.dur += TICK / 1000; sess.last = Date.now();
+    if (sess.dur % 60 === 0) sessEvent();
+  }, TICK);
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { sessEvent(); persist(); flush(true); } else if (sess && Date.now() - sess.last > 30 * 60e3) { sessEvent(); sess = null; } });
+  window.addEventListener("pagehide", function () { sessEvent(); persist(); flush(true); });
+
+  // ---------------------------------------------------------------- pages opened (one counter per page per day)
+  function dayKey(ms) { return new Date((ms || Date.now()) + 4 * 3600e3).toISOString().slice(0, 10); }
+  var PAGES = { "": "home", home: "home", skills: "skills", practice: "practice", easy: "easy", medium: "medium", hard: "hard", quick: "quick", book: "book", gaterush: "gaterush", boss: "boss", luck: "box", word: "word", words: "words", ranking: "ranking", dashboard: "dashboard", streak: "streak", avatar: "avatar" };
+  function visit() {
+    var h = location.hash.replace(/^#/, ""), base = h.split(/[\/?]/)[0], p = PAGES[base] || (/^word/.test(base) ? "word" : null);
+    if (!p) return;
+    if (base === "practice") { var lv = h.split("/")[1]; if (lv === "easy" || lv === "medium" || lv === "hard") p = lv; }
+    var d = dayKey(), v = get(VK, {}); if (v.d !== d) v = { d: d, n: {} };
+    v.n[p] = (v.n[p] || 0) + 1; put(VK, v);
+    push({ eid: "v-" + d + "-" + p, kind: "visit", mode: p, started_at: iso(Date.parse(d + "T00:00:00+04:00")), ended_at: iso(), dur_s: 0, score: 0, correct: v.n[p], wrong: 0, status: "done" });
+  }
+  window.addEventListener("hashchange", visit);
+  setTimeout(visit, 1200);
+
+  // ---------------------------------------------------------------- sending
+  function creds() {
+    var s = st(), sid = raw("epz-sid"), sec = raw("epz-secret");
+    if (!sid || !sec || !s.name) return null;
+    return { p_sid: sid, p_secret: sec, p_name: String(s.name).slice(0, 40), p_grade: s.grade || "", p_cls: s.cls || "" };
+  }
+  function rpc(name, body, keep) {
+    return fetch(SB_URL + "/rest/v1/rpc/" + name, { method: "POST", keepalive: !!keep, headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { if (r.status === 404) { var e = new Error("missing"); e.missing = true; throw e; } if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  }
+  function flush(keep) {
+    if (sending || !queue.length || !window.fetch) return;
+    if (Date.now() < (get(BK, 0) || 0)) return;
+    var c = creds(); if (!c) return;
+    var batch = queue.slice(0, keep ? 40 : 100), sent = {};
+    batch.forEach(function (e) { sent[e.eid] = e.u; });
+    sending = true;
+    c.p_events = batch.map(function (e) { var o = {}; for (var k in e) if (k !== "u") o[k] = e[k]; return o; });
+    c.p_history = false;
+    rpc("epz_log", c, keep).then(function (res) {
+      sending = false;
+      if (res && res.error === "removed") { queue = []; save(); return; }
+      if (!res || !res.ok) return;
+      queue = queue.filter(function (e) { return sent[e.eid] !== e.u; }); save();
+      history();
+      if (queue.length) soon(1500);
+    }, function (e) { sending = false; if (e && e.missing) put(BK, Date.now() + 6 * 3600e3); });
+  }
+  setTimeout(flush, 5000);
+  setInterval(function () { if (queue.length && !document.hidden) flush(); }, 60000);
+  window.addEventListener("online", function () { soon(2000); });
+
+  // ---------------------------------------------------------------- real past results saved on this phone, sent once
+  var histBusy = false;
+  function history() {
+    var c = creds(); if (!c || histBusy || raw(HK) === c.p_sid) return;
+    var s = st(), before = Date.parse(START), ev = [], ok = function (at) { var t = Date.parse(at); return t && t < before; };
+    (s.results || []).forEach(function (r) {
+      if (!r || !r.at || !ok(r.at)) return;
+      var info = modeOf(r.aid), ex = { aid: r.aid }; if (r.sk) ex.skc = r.sk; if (info.test) ex.test = info.test;
+      ev.push({ eid: "h-r-" + Date.parse(r.at) + "-" + String(r.aid).slice(0, 40), kind: "run", mode: info.mode, skill: r.skill || info.skill || "", topic: info.topic || "", level: r.level || "", started_at: r.at, ended_at: r.at, dur_s: 0, score: r.pts || 0, correct: r.c || 0, wrong: r.i || 0, status: "done", extra: ex });
+    });
+    Object.keys((s.boss && s.boss.d) || {}).forEach(function (k) {
+      var e = s.boss.d[k]; if (!e || !ok(k)) return;
+      ev.push({ eid: "h-b-" + Date.parse(k), kind: "run", mode: "boss", topic: "", started_at: k, ended_at: e.at || k, dur_s: 0, score: e.p || 0, correct: 0, wrong: 0, status: "done", extra: { tries: (e.s || []).length, best: e.p || 0, history: "window" } });
+    });
+    Object.keys(s.wotd || {}).forEach(function (w) {
+      var r = s.wotd[w] || {};
+      Object.keys(r.a || {}).forEach(function (a) { var x = r.a[a]; if (!x || !ok(x.at)) return; ev.push({ eid: "h-w-" + w + "-" + a, kind: "run", mode: "word", skill: "vocabulary", topic: w, level: a, started_at: x.at, ended_at: x.at, dur_s: 0, score: x.p || 0, correct: x.p ? 1 : 0, wrong: (r.t && r.t[a]) || 0, status: "done", extra: { act: a } }); });
+    });
+    ((s.luck && s.luck.o) || []).forEach(function (x) { if (!x || !ok(x.at)) return; ev.push({ eid: "h-l-" + Date.parse(x.at), kind: "reward", mode: "box", topic: x.r || "", started_at: x.at, ended_at: x.at, dur_s: 0, score: x.p || 0, correct: 0, wrong: 0, status: "done", extra: { tier: x.r || "", item: x.d || "" } }); });
+    Object.keys((s.gr && s.gr.prizes) || {}).forEach(function (k) { var x = s.gr.prizes[k]; if (!x || !ok(x.at)) return; ev.push({ eid: "h-g-" + k, kind: "reward", mode: "gaterush", topic: cut(x.n || "Weekly prize", 80), started_at: x.at, ended_at: x.at, dur_s: 0, score: x.p || 0, correct: 0, wrong: 0, status: "done" }); });
+    histBusy = true;
+    var i = 0;
+    (function next() {
+      if (i >= ev.length) {
+        var gp = raw("gr-pid"), gs = raw("gr-secret"), done = function () { histBusy = false; put(HK, c.p_sid); };
+        if (gp && gs) rpc("epz_log_gr", { p_sid: c.p_sid, p_secret: c.p_secret, p_gr_pid: gp, p_gr_secret: gs }).then(done, done); else done();
+        return;
+      }
+      var b = Object.assign({}, c, { p_events: ev.slice(i, i + 100), p_history: true }); i += 100;
+      rpc("epz_log", b).then(function (res) { if (res && res.ok) next(); else histBusy = false; }, function () { histBusy = false; });
+    })();
+  }
+
+  window.EPZLOG = api;
+  // safe entry point for the site's code: logging can never break an activity
+  window.epzLog = function (fn, a, b, c, d, e) { try { if (api[fn]) api[fn](a, b, c, d, e); } catch (err) {} };
+})();
 </script>
 <script>
 (() => {
@@ -4899,6 +5115,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       }
   }
   window.__epzSave = () => { try { save(); } catch (e) {} };   /* epz-patch:update */
+  window.__epzState = () => state;   /* epz-patch:log (read only) */
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(state)), storageOk = !0;
@@ -5050,7 +5267,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   }
   function recordRound({ aid, skill, level, c: c2, i, sk = null, score = null }) {
     let t = c2 + i, s = score || scoreRound({ aid, level, c: c2, t }), leagueBefore = league().index, before = new Set(Object.keys(state.badges)), row = { aid, skill, level, c: c2, i, t, acc: t ? Math.round(100 * c2 / t) : 0, pts: s.points, at: (/* @__PURE__ */ new Date()).toISOString() };
-    return sk && (row.sk = sk), state.results.push(row), state.results.length > 2e3 && (state.results = state.results.slice(-2e3)), refreshBadges(), save(), {
+    return sk && (row.sk = sk), state.results.push(row), epzLog("round", row), state.results.length > 2e3 && (state.results = state.results.slice(-2e3)), refreshBadges(), save(), {
       ...s,
       newBadges: Object.keys(state.badges).filter((k) => !before.has(k)),
       leagueUp: league().index > leagueBefore ? league() : null
@@ -5096,6 +5313,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     r.a = r.a || {}, r.t = r.t || {};
     let leagueBefore = league().index, before = new Set(Object.keys(state.badges)), now = (/* @__PURE__ */ new Date()).toISOString(), already = !!r.a[act2], pts = 0, reveal = !1, done = !1;
     already ? ok || (reveal = !0) : ok ? (pts = (r.t[act2] || 0) === 0 ? WOTD_PTS.first : WOTD_PTS.second, r.a[act2] = { p: pts, at: now }, done = !0) : (r.t[act2] = (r.t[act2] || 0) + 1, r.t[act2] >= 2 && (r.a[act2] = { p: 0, at: now }, reveal = !0, done = !0));
+    done && epzLog("event", { mode: "word", skill: "vocabulary", topic: w, level: act2, score: pts, correct: ok ? 1 : 0, wrong: r.t[act2] || 0, extra: { act: act2 } }); /* epz-patch:log */
     let bonus = 0;
     return !r.b && WOTD_ACTS.every((k) => r.a[k]) && (r.b = { p: WOTD_PTS.bonus, at: now }, bonus = WOTD_PTS.bonus), refreshBadges(), save(), {
       pts,
@@ -6283,7 +6501,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       mcqActs: () => allActivities().map((a) => ({ title: a.title || "", grade: a.grade, qs: (a.questions || []).filter((q) => q && q.type === "mcq") })),
       book: () => (typeof BOOK !== "undefined" ? BOOK : null),
       // prize points are kept in their own list (once per week key), so they never count as a practice day
-      addPoints: (pts, note) => { state.gr || (state.gr = { prizes: {} }); state.gr.prizes || (state.gr.prizes = {}); let k = "p" + Date.now(); state.gr.prizes[k] = { p: pts, at: new Date().toISOString(), n: note }; save(); },
+      addPoints: (pts, note) => { epzLog("event", { kind: "reward", mode: "gaterush", topic: note || "Weekly prize", score: pts }); state.gr || (state.gr = { prizes: {} }); state.gr.prizes || (state.gr.prizes = {}); let k = "p" + Date.now(); state.gr.prizes[k] = { p: pts, at: new Date().toISOString(), n: note }; save(); },
       grantItems: (keys) => { if (typeof window.__lzOwn === "function") keys.forEach((k) => window.__lzOwn(k)); },
       loadThree: () => import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js")
     });
@@ -6514,6 +6732,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       toast("You used your 2 tries. Come back later!", "info", 2600), go("boss");
       return;
     }
+    epzLog("begin", { mode: "boss", topic: b.name, level: b.lv1 + "/" + b.lv2 }); /* epz-patch:log */
     let leagueBefore = league().index, badgesBefore = new Set(Object.keys(state.badges)), scoreNow = () => hp <= 0 ? BOSS_REWARD : Math.min(BOSS_REWARD - 1, Math.floor(BOSS_REWARD * (b.hp - hp) / b.hp));
     let hp = b.hp, hearts = 3, heartsLost = 0, streak2 = 0, bestCombo = 0, correct = 0, wrong = 0, angry = !1, shield = !1, used = new Set(), lastSkill = "", mistakes = [], startAt = Date.now(), over = !1, q = null, ctrl = null, answered = !1, timer = null, tLimit = 0, tLeft = 0, frozen = !1, lastTick = 0, autoNext = null, powers = { shield: "locked", cut: "locked", freeze: "locked" };
     document.body.classList.add("playing"), window.scrollTo(0, 0), app.innerHTML = `
@@ -6642,6 +6861,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       resolve(!1, ctrl.correctText ? ctrl.correctText() : "", tLimit, !0);
     }
     function resolve(ok, correctText, secs, timedOut = !1) {
+      epzLog("answer", ok, q, timedOut ? "(time ran out)" : "", correctText, q && q._skill); /* epz-patch:log */
       checkBtn.hidden = !0, drawPowers();
       if (ok) {
         correct++, streak2++, bestCombo = Math.max(bestCombo, streak2);
@@ -6751,7 +6971,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       if (bp.dataset.done) return;
       bp.dataset.done = "1", stopTimer(), clearTimeout(autoNext), document.removeEventListener("keydown", onKey);
       let secs = Math.round((Date.now() - startAt) / 1e3), s = bossData(), key = String(b.week), e = s.w[key] || (s.w[key] = {}), ptsBefore = bossWindow().best, tryPts = scoreNow();
-      win && (s.wins = (s.wins || 0) + 1, e.best = e.best ? Math.min(e.best, secs) : secs, heartsLost === 0 && (s.flawless = !0), secs <= BOSS_FAST_SECS && (s.fast = !0)), bossSetScore(tryRef, tryPts), refreshBadges(), save();
+      win && (s.wins = (s.wins || 0) + 1, e.best = e.best ? Math.min(e.best, secs) : secs, heartsLost === 0 && (s.flawless = !0), secs <= BOSS_FAST_SECS && (s.fast = !0)), bossSetScore(tryRef, tryPts), refreshBadges(), save(), epzLog("end", ranAway ? "quit" : win ? "done" : "fail", { score: tryPts, correct, wrong, extra: { win: win ? 1 : 0, hits: heartsLost, secs } });
       let w = bossWindow(), newBadges = Object.keys(state.badges).filter((k) => !badgesBefore.has(k)), lgUp = league().index > leagueBefore ? league() : null, otherBest = Math.max(0, ...w.cur.s.filter((_, i) => i !== tryRef.i));
       LIVE2 && syncBoard(), document.body.classList.remove("playing"), cleanup = null, window.scrollTo(0, 0);
       let total = correct + wrong, acc = total ? Math.round(100 * correct / total) : 0, review = mistakes.length ? `
@@ -6926,6 +7146,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       return;
     }
     let pool = shuffle(luckPool()), idx = 0, got = 0, answered = !1, ctrl = null;
+    epzLog("begin", { mode: "box", topic: "Key quiz" }); /* epz-patch:log */
     if (!pool.length) {
       toast("No questions here yet.", "error"), go("home");
       return;
@@ -6957,13 +7178,14 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       if (answered) return;
       answered = !0;
       let q = pool[idx % pool.length], res = ctrl.evaluate();
+      epzLog("answer", res.ok, q, res.given, res.correctText, q._skill); /* epz-patch:log */
       res.ok ? (got++, drawKeys(got - 1), typeof SFX == "object" && SFX.power()) : typeof SFX == "object" && SFX.block(), foot.className = `play-foot ${res.ok ? "good" : "bad"}`, feedback.innerHTML = `
       <span class="fb-ic">${icon(res.ok ? "check" : "x", 22)}</span>
       <div class="fb-txt"><strong>${res.ok ? got >= LUCK_NEED ? "You have the key!" : `Key ${got} of ${LUCK_NEED}!` : "Not quite. Try another one!"}</strong>${!res.ok && res.correctText ? `<p>Answer: <b>${esc(res.correctText)}</b></p>` : ""}</div>`, feedback.hidden = !1, nextBtn.hidden = !1, nextBtn.innerHTML = got >= LUCK_NEED ? `\u{1F381} Open my box` : `Continue ${icon("next", 20)}`, nextBtn.focus({ preventScroll: !0 });
     }
     nextBtn.addEventListener("click", () => {
-      answered && (got >= LUCK_NEED ? luckOpen() : (idx++, show()));
-    }), app.querySelector("#quit").addEventListener("click", () => go("luck"));
+      answered && (got >= LUCK_NEED ? (epzLog("end", "done"), luckOpen()) : (idx++, show()));
+    }), app.querySelector("#quit").addEventListener("click", () => (epzLog("end", "quit"), go("luck")));
     let onKey = (e) => {
       let tag = (e.target.tagName || "").toLowerCase();
       e.key === "Enter" && !nextBtn.hidden ? (e.preventDefault(), nextBtn.click()) : !answered && /^[1-6]$/.test(e.key) && tag !== "input" && qarea.querySelectorAll(".opt")[Number(e.key) - 1]?.click();
@@ -6998,6 +7220,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       let drop = luckDrop(prize.tier, st.golden); drop && drop.bonus && (prize.p += drop.bonus); drop && drop.key && luckGive(drop.key); /* epz-patch:luckdrop */
       let dInfo = drop && drop.key ? luckDropInfo(drop.key) : null;
       let s = luckData(), leagueBefore = league().index, before = new Set(Object.keys(state.badges)), at = (/* @__PURE__ */ new Date()).toISOString();
+      epzLog("event", { kind: "reward", mode: "box", topic: prize.tier, score: prize.p, extra: { tier: prize.tier, item: drop && drop.key || "", golden: st.golden ? 1 : 0 } }); /* epz-patch:log */
       s.o.push(Object.assign({ at, p: prize.p, r: prize.tier }, drop && drop.key ? { d: drop.key } : {}, drop && drop.bonus ? { b: drop.bonus } : {})), s.streak = st.next, prize.tier === "legend" && (s.legend = !0), s.best = Math.max(s.best || 0, s.streak), refreshBadges(), save(), LIVE2 && syncBoard();
       let newBadges = Object.keys(state.badges).filter((k) => !before.has(k)), lgUp = league().index > leagueBefore ? league() : null, t = LUCK_TIERS[prize.tier], big = prize.tier === "rare" || prize.tier === "legend";
       /* the plain reveal below is the fallback: it runs only if the 3D scene cannot start */
@@ -7712,6 +7935,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       return;
     }
     duoRun = 0;
+    epzLog("begin", quick ? { aid: "quick", skill: "mix", level } : { aid: act2.id, skill: act2.skill, level, title: act2.course ? act2.course.partName : act2.title, topic: act2.course ? void 0 : act2.title }); /* epz-patch:log */
     const qlog = []; /* epz-patch:easy: what the student answered, for Review answers */
     let mult = LEVELS2[level]?.mult || 1, perQ = Math.round(10 * mult), skillOf = (q) => SKILLS2[quick ? q._skill : act2.skill] || SKILLS2.grammar;
     document.body.classList.add("playing"), window.scrollTo(0, 0), app.innerHTML = `
@@ -7768,6 +7992,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       answered = !0;
       let q = questions[idx], res = current.evaluate();
       res.ok && correct++;
+      epzLog("answer", res.ok, q, res.given, res.correctText, quick ? q._skill : act2.skill); /* epz-patch:log */
       let duoMsg = act2?.course ? (res.ok ? duoCheer(++duoRun) : (duoRun = 0, "Keep going. You can learn from this one.")) : duoAfter(res.ok, app); /* epz-patch:duo */
       act2?.course && qlog.push({ ok: res.ok, prompt: q.prompt || (q.items ? "Put these in order" : "Question"), answer: res.correctText || "", given: res.given || "", explanation: q.explanation || "" });
       let k = quick ? q._skill : act2.skill;
@@ -7781,7 +8006,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       </div>`, feedback.hidden = !1, checkBtn.hidden = !0, nextBtn.hidden = !1, nextBtn.innerHTML = !act2?.course && duoHearts() <= 0 ? `Continue ${icon("next", 20)}` : idx === questions.length - 1 ? `See my score ${icon("flag", 20)}` : `Continue ${icon("next", 20)}`, nextBtn.focus({ preventScroll: !0 });
     }
     checkBtn.addEventListener("click", check), nextBtn.addEventListener("click", () => {
-      !answered || finished || (stopSpeaking(), !act2?.course && duoHearts() <= 0 ? (finished = !0, duoNoHearts(quick ? "quick" : `play-${act2.id}`, !0)) : (idx++, idx < questions.length ? show() : finish()));
+      !answered || finished || (stopSpeaking(), !act2?.course && duoHearts() <= 0 ? (finished = !0, epzLog("end", "fail"), duoNoHearts(quick ? "quick" : `play-${act2.id}`, !0)) : (idx++, idx < questions.length ? show() : finish()));
     });
     let onKey = (e) => {
       if (finished) return;
@@ -8114,9 +8339,10 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       var weak = Object.keys(S.weak).filter(function (id) { var q = QMAP[id]; return q && id.indexOf(l.id + ":") !== 0 && { mcq: 1, fill: 1, truefalse: 1 }[q.type] && !q.passage; });
       var extra = mix(weak).slice(0, 2).map(function (id) { return QMAP[id]; });
       var queue = mix(base).concat(extra).map(function (q) { return { q: q, retry: 0 }; });
+      epzLog("begin", { aid: bookAid(l), skill: (BOOK_KINDS[l.kind] || {}).skill, level: l.kind === "test" ? "medium" : "easy", topic: l.id, title: l.title }); /* epz-patch:log */
       L = { l: l, queue: queue, i: 0, total: queue.length, base: base.length, passed: 0, first: 0, combo: 0, maxCombo: 0, locked: false };
       showPlay('<div class="lz-in"><div class="lz-ptop"><button class="lz-x" id="lz-quit" aria-label="Quit">✕</button><div class="lz-bar"><i id="lz-pb" style="width:0"></i></div></div><div class="lz-qwrap" id="lz-qw"></div></div><div class="lz-foot" id="lz-foot"><div></div></div><div class="lz-mood" id="lz-mood"></div>');
-      $("#lz-quit").onclick = function () { if (confirm("Quit this lesson? Progress in it will be lost.")) mount(); };
+      $("#lz-quit").onclick = function () { if (confirm("Quit this lesson? Progress in it will be lost.")) { epzLog("end", "quit"); mount(); } };
       nextQ();
     }
     function showPlay(h) { var ov = $(".lz-play"); if (ov) ov.remove(); ov = el('<div class="lz-play">' + h + "</div>"); document.body.appendChild(ov); document.body.style.overflow = "hidden"; return ov; }
@@ -8154,6 +8380,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     function resolve(it, ok, api) {
       if (L.locked) return; L.locked = true;
       var q = it.q, foot = $("#lz-foot");
+      epzLog("answer", ok, q, "", q.answer, q.sk); /* epz-patch:log */
       if (api.reveal) api.reveal(ok);
       if (ok) {
         L.passed++; if (!it.retry) L.first++; L.combo++; L.maxCombo = Math.max(L.maxCombo, L.combo);
@@ -8297,6 +8524,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     function rush3d(L) {
       var d3 = G3.BOSS[L];
       R = { t: 60, score: 0, combo: 0, max: 0, boss: 0, chests: 0, right: 0, wrong: 0, q: null, wait: false, ended: false, three: true, lv: L };
+      epzLog("begin", { mode: "bookrush", topic: "Boss Rush", level: "Level " + (L + 1) }); /* epz-patch:log */
       var ov = showPlay('<div class="r3"><div class="r3-stage" id="r3-stage"></div>'
         + '<div class="r3-hud"><button class="lz-x r3-x" id="lz-quit" aria-label="Leave">✕</button><div class="r3-boss"><b>' + hx(d3.name) + '</b><small>' + hx(d3.tag) + '</small><div class="r3-hp"><i id="r3-hp"></i><s style="left:25%"></s><s style="left:50%"></s><s style="left:75%"></s><span id="r3-hpt">' + d3.hp + " / " + d3.hp + '</span></div><div class="r3-shield" id="r3-shield"></div></div>'
         + '<div class="r3-timer"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="19"/><circle class="fg" id="r3-ring" cx="22" cy="22" r="19"/></svg><b id="lz-tm">60</b></div></div>'
@@ -8331,6 +8559,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       void c.offsetWidth; c.classList.add("pop");
     }
     function answerR3(ok, q, qw) {
+      epzLog("answer", ok, q, "", q && q.answer, q && q.sk); /* epz-patch:log */
       if (ok) {
         R.right++; R.combo++; R.max = Math.max(R.max, R.combo); var m = mult();
         R.score += 10 * m; R.t += 2;
@@ -8361,7 +8590,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     }
     function endRush3d(win, quit) {
       if (!R || (R.done)) return; R.done = true; R.ended = true; timers.forEach(clearInterval); timers = [];
-      var L = R.lv, d3 = G3.BOSS[L], bonus = win ? 50 + Math.max(0, R.t) * 2 : 0; R.score += bonus;
+      var L = R.lv, d3 = G3.BOSS[L], bonus = win ? 50 + Math.max(0, R.t) * 2 : 0; R.score += bonus; epzLog("end", quit ? "quit" : win ? "done" : "fail", { score: R.score, extra: { win: win ? 1 : 0, stage: L + 1 } });
       var xp = Math.floor(R.score / 10), acc = R.right + R.wrong ? Math.round(100 * R.right / (R.right + R.wrong)) : 0, best = R.score > S.best;
       if (best) S.best = R.score; S.rxp += xp;
       var unlocked = null;
@@ -8385,6 +8614,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     }
     function rushGo() {
       R = { t: 60, score: 0, combo: 0, max: 0, boss: 0, chests: 0, right: 0, q: null, wait: false, ended: false };
+      epzLog("begin", { mode: "bookrush", topic: "Boss Rush" }); /* epz-patch:log */
       newBoss();
       showPlay('<div class="lz-in lz-rush"><div class="lz-ptop"><button class="lz-x" id="lz-quit" aria-label="Stop">✕</button><div class="lz-grow"><div class="lz-bossrow"><div id="lz-bimg" style="width:64px;height:64px"></div><div class="lz-grow"><b id="lz-bname"></b><div class="lz-hp"><i id="lz-hp" style="width:100%"></i></div></div></div></div><div class="lz-timer" id="lz-tm">60</div></div><div class="lz-qwrap" id="lz-qw"></div><div class="lz-rush-me" id="lz-rme">' + hero("excited", 120, "ready") + '</div><div id="lz-sc" class="lz-rush-sc">Score <b>0</b></div></div>');
       $("#lz-quit").onclick = endRush;
@@ -8409,6 +8639,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       }
     }
     function answerR(ok, q, qw) {
+      epzLog("answer", ok, q, "", q && q.answer, q && q.sk); /* epz-patch:log */
       if (ok) {
         R.right++; R.combo++; R.max = Math.max(R.max, R.combo); var m = mult();
         R.score += 10 * m; R.t += 2;
@@ -8433,6 +8664,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     }
     function endRush() {
       if (!R || R.ended) return; R.ended = true;
+      epzLog("end", "done", { score: R.score, extra: { bosses: R.boss } }); /* epz-patch:log */
       timers.forEach(clearInterval); timers = [];
       var best = R.score > S.best; if (best) S.best = R.score; lzSave();
       sfx.win(); if (best || R.boss) confetti(70);
@@ -8581,6 +8813,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function bookPlay(l) {
     let k = BOOK_KINDS[l.kind], test = l.kind === "test", lk = BOOK_LOOK[l.unit.id] || BOOK_LOOK.u1, level = test ? "medium" : "easy";
     let qs = l.qs.map((q, i) => ({ q, i }));
+    epzLog("begin", { aid: bookAid(l), skill: k && k.skill, level: test ? "medium" : "easy", topic: l.id, title: l.title }); /* epz-patch:log */
     test && (qs = shuffle(qs).slice(0, BOOK_TEST_SIZE));
     let total = qs.length, queue = qs.slice(), hearts = duoHearts() /* epz-patch:duo */, first = new Map(), sk = {}, combo = 0, bestCombo = 0, mistakes = 0, solved = 0, cur = null, ctrl = null, answered = !1, over = !1, shownPassage = null;
     if (hearts <= 0) { /* epz-patch:duo */
@@ -8634,6 +8867,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       if (answered || over) return;
       answered = !0;
       let q = cur.q, res = ctrl.evaluate(), msg = "", sound = "good";
+      epzLog("answer", res.ok, q, res.given, res.correctText, SKILLS2[q.sk] ? q.sk : k.skill); /* epz-patch:log */
       if (!first.has(cur.i)) {
         first.set(cur.i, res.ok);
         let s = SKILLS2[q.sk] ? q.sk : k.skill;
@@ -8650,6 +8884,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       </div>`, feedback.hidden = !1, checkBtn.hidden = !0, nextBtn.hidden = !1, nextBtn.innerHTML = hearts <= 0 ? `Continue ${icon("next", 20)}` : queue.length ? `Continue ${icon("next", 20)}` : `Finish ${icon("flag", 20)}`, nextBtn.focus({ preventScroll: !0 });
     }
     function quit() {
+      epzLog("end", "quit");
       cleanup && (cleanup(), cleanup = null), go("book");
     }
     $q("#quit").addEventListener("click", () => {
@@ -8686,6 +8921,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       over = !0, cleanup && (cleanup(), cleanup = null), document.body.classList.remove("playing"), window.scrollTo(0, 0), app.innerHTML = html;
     }
     function noHearts() {
+      epzLog("end", "fail");
       BK_SFX.lose(), endScreen(`
       <section class="results" style="--c:${lk.c}">
         <div class="bk-medal sad">${icon("heart", 54)}</div>

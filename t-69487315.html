@@ -440,8 +440,9 @@ input:focus,select:focus{border-color:var(--green)}
     if (!data) return;
     var y = window.scrollY, everyone = students(), scope = everyone.filter(function (s) { return inScope(s) && s.name; });
     var waiting = duelList().filter(function (d) { return duelOpen(d) && duelInScope(d); }).length;
-    var tabs = [['today', 'Today'], ['students', 'Students'], ['battles', 'Battles' + (waiting ? ' <span class="cnt">' + waiting + '</span>' : '')], ['classes', 'Classes'], ['feed', 'Activity']];
-    var body = view === 'students' ? studentsView(scope) : view === 'battles' ? battlesView() : view === 'classes' ? classesView(everyone) : view === 'feed' ? feedView(scope) : todayView(scope, everyone);
+    var tabs = [['today', 'Today'], ['dash', 'Dashboard'], ['students', 'Students'], ['games', 'Games'], ['learn', 'Learning'], ['classes', 'Classes'], ['battles', 'Battles' + (waiting ? ' <span class="cnt">' + waiting + '</span>' : '')], ['feed', 'Activity']];
+    var AN = { dash: 1, games: 1, learn: 1 };
+    var body = AN[view] ? (window.EPZA ? window.EPZA.view(view, draw) : '<div class="card empty">Loading…</div>') : view === 'students' ? studentsView(scope) : view === 'battles' ? battlesView() : view === 'classes' ? classesView(everyone) : view === 'feed' ? feedView(scope) : todayView(scope, everyone);
     app.innerHTML =
       '<div class="top"><div class="brand"><span class="logo">E</span><div><h1>Teacher panel</h1><small>English Practice Zone · updated ' + fmtTime(lastOk) + '</small></div></div>' +
       '<button class="btn btn-ghost" id="refresh" type="button">Refresh</button></div>' + filters() +
@@ -481,6 +482,7 @@ input:focus,select:focus{border-color:var(--green)}
       query = qEl.value; var pos = qEl.selectionStart; draw();
       var n = document.getElementById('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* ignore */ }
     };
+    if (window.EPZA) window.EPZA.wire(app, draw);   // analytics: period, reports, game details
     (window.__charts || []).forEach(function (c) { wireChart(c[0], c[1]); }); window.__charts = [];
   }
 
@@ -533,7 +535,10 @@ input:focus,select:focus{border-color:var(--green)}
   // ---------------------------------------------------------------- Students
   function studentsView(scope) {
     var t = todayKey();
-    var sets = { today: scope.filter(function (s) { return s.today; }), not: scope.filter(function (s) { return !s.today; }), idle: scope.filter(function (s) { return s.idle; }), all: scope };
+    var an = window.EPZA, anOn = !!(an && an.model()), stA = function (s) { return (anOn && an.stat(s.id)) || { time: 0, days: {}, modes: {}, tests: 0, n: 0 }; };
+    if (an) an.need(draw);
+    var attnOf = function (s) { return an ? an.attention(s) : []; };
+    var sets = { today: scope.filter(function (s) { return s.today; }), not: scope.filter(function (s) { return !s.today; }), idle: scope.filter(function (s) { return s.idle; }), attn: scope.filter(function (s) { return attnOf(s).length; }), all: scope };
     var list = sets[sfilter] || scope, q = query.trim().toLowerCase();
     if (q) list = list.filter(function (s) { return s.name.toLowerCase().indexOf(q) >= 0; });
     var by = {
@@ -544,7 +549,14 @@ input:focus,select:focus{border-color:var(--green)}
       acc: function (a, b) { return (b.acc == null ? -1 : b.acc) - (a.acc == null ? -1 : a.acc); },
       low: function (a, b) { return (a.acc == null ? 101 : a.acc) - (b.acc == null ? 101 : b.acc); },
       wins: function (a, b) { return ((b.bat || {}).w || 0) - ((a.bat || {}).w || 0); },
-      name: function (a, b) { return a.name.localeCompare(b.name); }
+      name: function (a, b) { return a.name.localeCompare(b.name); },
+      // epz-patch:analytics — these use the period chosen at the top
+      time: function (a, b) { return stA(b).time - stA(a).time; },
+      most: function (a, b) { return Object.keys(stA(b).days).length - Object.keys(stA(a).days).length || stA(b).n - stA(a).n; },
+      least: function (a, b) { return Object.keys(stA(a).days).length - Object.keys(stA(b).days).length || stA(a).n - stA(b).n; },
+      gr: function (a, b) { return ((stA(b).modes.gaterush || {}).n || 0) - ((stA(a).modes.gaterush || {}).n || 0); },
+      tests: function (a, b) { return stA(b).tests - stA(a).tests; },
+      attn: function (a, b) { return attnOf(b).length - attnOf(a).length || (a.acc == null ? 101 : a.acc) - (b.acc == null ? 101 : b.acc); }
     };
     list = list.slice().sort(by[sort] || by.pts);
     var rows = list.map(function (s) {
@@ -555,17 +567,19 @@ input:focus,select:focus{border-color:var(--green)}
       if (s.games) GAMES.forEach(function (k) { var g = s.games[k[0]]; if (g) tags += '<span class="tag' + (g.last && dayOf(g.last) === t ? ' on' : '') + '">' + k[1] + ' ' + k[2] + '</span>'; });
       if (s.bat && (s.bat.n || s.bat.open)) tags += '<span class="tag' + (s.bat.today ? ' on' : '') + '">⚔️ ' + s.bat.w + '–' + s.bat.l + (s.bat.open ? ' · ' + s.bat.open + ' waiting' : '') + '</span>';
       if (s.streak > 1) tags += '<span class="tag">\u{1F525} ' + s.streak + ' days</span>';
+      if (anOn) { var x = stA(s), why = attnOf(s); if (x.time >= 60) tags += '<span class="tag">\u23F1 ' + Math.round(x.time / 60) + ' min</span>'; if (x.modes.gaterush) tags += '<span class="tag">\u{1F3C3} ' + x.modes.gaterush.n + '</span>'; if (x.tests) tags += '<span class="tag">\u{1F4DD} ' + x.tests + ' tests</span>'; if (why.length && sfilter === 'attn') why.forEach(function (w) { tags += '<span class="tag bad">' + esc(w) + '</span>'; }); }
       return '<li class="row"><span class="dot ' + (s.today ? 'on' : s.idle ? 'idle' : '') + '" aria-hidden="true"></span>' +
         '<button class="who" data-who="' + esc(s.id) + '" type="button"><b>' + esc(s.name) + ' <span class="tag cls">' + esc(classOf(s)) + '</span></b><span class="sub">' + sub + '</span>' + (tags ? '<span class="tags">' + tags + '</span>' : '') + '</button>' +
         '<button class="trash" data-id="' + esc(s.id) + '" data-name="' + esc(s.name) + '" aria-label="Remove ' + esc(s.name) + '"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg></button></li>';
     }).join('');
-    var seg = [['today', 'Played today', sets.today.length], ['not', 'Not today', sets.not.length], ['idle', 'Away 7+ days', sets.idle.length], ['all', 'All', scope.length]];
-    var sorts = [['pts', 'Most points'], ['today', 'Most today'], ['week', 'Most this week'], ['last', 'Last played'], ['acc', 'Best accuracy'], ['low', 'Needs help (lowest %)'], ['wins', 'Most battle wins'], ['name', 'Name A–Z']];
+    var seg = [['today', 'Played today', sets.today.length], ['not', 'Not today', sets.not.length], ['idle', 'Away 7+ days', sets.idle.length]].concat(an ? [['attn', 'Needs attention', anOn ? sets.attn.length : '…']] : []).concat([['all', 'All', scope.length]]);
+    var sorts = [['pts', 'Most points'], ['today', 'Most today'], ['week', 'Most this week'], ['last', 'Last played'], ['acc', 'Best accuracy'], ['low', 'Needs help (lowest %)'], ['wins', 'Most battle wins'], ['name', 'Name A–Z']].concat(an ? [['most', 'Most active'], ['least', 'Least active'], ['time', 'Most time on EPZ'], ['gr', 'Most Gate Rush plays'], ['tests', 'Most tests completed'], ['attn', 'Needs attention first']] : []);
     var unnamed = students().filter(function (s) { return inScope(s) && !s.name; }).length;
-    return '<div class="seg" role="group">' + seg.map(function (o) { return '<button type="button" data-sf="' + o[0] + '" aria-pressed="' + (sfilter === o[0]) + '">' + o[1] + ' (' + o[2] + ')</button>'; }).join('') + '</div>' +
+    var anNote = an && (sfilter === 'attn' || { most: 1, least: 1, time: 1, gr: 1, tests: 1, attn: 1 }[sort]) ? an.rangeBar() : '';
+    return anNote + '<div class="seg" role="group">' + seg.map(function (o) { return '<button type="button" data-sf="' + o[0] + '" aria-pressed="' + (sfilter === o[0]) + '">' + o[1] + ' (' + o[2] + ')</button>'; }).join('') + '</div>' +
       '<div class="tools"><input id="q" type="search" placeholder="Search a name" value="' + esc(query) + '" autocomplete="off" aria-label="Search a name"><select id="sort" aria-label="Sort">' + sorts.map(function (o) { return '<option value="' + o[0] + '"' + (sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
       (unnamed ? '<p class="note">' + unnamed + (unnamed === 1 ? ' phone has' : ' phones have') + ' opened the site but not typed a name yet.</p>' : '') +
-      (rows ? '<ul class="list">' + rows + '</ul>' : '<div class="card empty">' + (q ? 'No name matches your search.' : sfilter === 'today' ? 'Nobody has played yet today.' : sfilter === 'not' ? 'Everyone has played today. Well done!' : sfilter === 'idle' ? 'Nobody has been away for a week.' : 'No students yet.') + '</div>');
+      (rows ? '<ul class="list">' + rows + '</ul>' : '<div class="card empty">' + (q ? 'No name matches your search.' : sfilter === 'today' ? 'Nobody has played yet today.' : sfilter === 'not' ? 'Everyone has played today. Well done!' : sfilter === 'idle' ? 'Nobody has been away for a week.' : sfilter === 'attn' ? (anOn ? 'Nobody needs attention in this period.' : 'Loading…') : 'No students yet.') + '</div>');
   }
 
   // ---------------------------------------------------------------- Battles
@@ -688,6 +702,7 @@ input:focus,select:focus{border-color:var(--green)}
       '<div class="sh-head"><span class="av big">' + esc(initials(s.name)) + '</span><div class="nm"><h2>' + esc(s.name || 'No name') + '</h2><small>' + esc(classOf(s)) + (s.league ? ' · ' + esc(s.league) + ' league' : '') + (s.rank ? ' · #' + s.rank + ' of ' + s.rankOf + ' in Grade ' + esc(gradeOf(s.grade)) : '') + '</small></div></div>' +
       '<div class="sgrid"><div><b>' + num(s.pts || 0) + '</b><span>Total points</span></div><div><b>' + num(s.wk || 0) + '</b><span>This week</span></div><div><b>' + (act && act !== 'missing' ? '+' + num(s.tp) : (s.today ? '✓' : '—')) + '</b><span>Today</span></div><div><b>' + num(s.rounds || 0) + '</b><span>Rounds</span></div>' +
       '<div><b>' + (s.streak || 0) + '</b><span>Days in a row</span></div><div><b>' + (s.acc == null ? '—' : s.acc + '%') + '</b><span>Correct</span></div><div><b>' + bs.w + '–' + bs.l + '</b><span>Battles won–lost</span></div><div><b>' + esc(s.played ? ago(s.played) : '—') + '</b><span>Last played</span></div></div>' +
+      '<section class="an-prof"><div class="sec-h"><h3>Activity and learning</h3><small>from the activity log</small></div><div id="sh-an"></div></section>' +
       '<section><div class="sec-h"><h3>Points per day</h3><small>last 30 days</small></div><div id="sh-days"><p class="empty">' + (act === 'missing' ? 'Shows after step6-teacher.sql is run.' : 'Loading…') + '</p></div></section>' +
       '<section><h3 style="margin-bottom:6px">Answers by skill</h3>' + sk + '</section>' +
       '<section><h3 style="margin-bottom:6px">Games</h3>' + gm + '</section>' +
@@ -701,6 +716,7 @@ input:focus,select:focus{border-color:var(--green)}
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     bg.querySelector('#sh-close').onclick = close;
     bg.querySelector('#sh-del').onclick = function () { close(); confirmDelete(s.id, s.name); };
+    loadAn().then(function () { var b2 = bg.querySelector('#sh-an'); if (!b2) return; if (window.EPZA) window.EPZA.student(s, b2); else b2.innerHTML = '<p class="empty">Could not load.</p>'; });
     bg.querySelectorAll('.bt .who').forEach(function (el) { el.onclick = function (e) { e.stopPropagation(); var id = el.getAttribute('data-who'); if (id === s.id) return; var o = students().filter(function (x) { return x.id === id; })[0]; if (o) { close(); studentSheet(o); } }; });
     if (act === 'missing') return;
     optional('teacher_student', { p_code: code, p_id: s.id }).then(function (r) {
@@ -729,11 +745,31 @@ input:focus,select:focus{border-color:var(--green)}
       yes.disabled = true; yes.textContent = 'Removing…';
       rpc('teacher_delete', { p_code: code, p_id: id }).then(function (res) {
         close();
-        if (res && res.ok) { toast(name + ' removed'); busy = false; load(false); }
+        if (res && res.ok) { rpc('epz_an_delete', { p_code: code, p_sid: id }).catch(function () {}); toast(name + ' removed'); busy = false; load(false); }
         else toast('Could not remove. ' + (res && res.error === 'locked' ? 'Too many wrong tries.' : 'Try again.'));
       }, function () { close(); toast('No connection. Nothing was removed.'); });
     };
   }
+
+  // ---------------------------------------------------------------- analytics (teacher-analytics.js)
+  window.EPZT = {
+    code: function () { return code; }, rpc: rpc, students: function () { return students(); }, inScope: inScope, esc: esc, num: num,
+    barChart: barChart, wireChart: wireChart, todayKey: todayKey, shiftDay: shiftDay, dayLabel: dayLabel, dayOf: dayOf, ago: ago, fmtTime: fmtTime,
+    classOf: classOf, nowMs: nowMs, SKN: SKN, toast: toast,
+    scopeLabel: function () { return gsel === 'all' ? 'All grades' : gsel === 'guest' ? 'Guests' : gsel === 'none' ? 'No class yet' : csel !== 'all' ? 'Class ' + csel : 'Grade ' + gsel; },
+    setView: function (v) { view = v; keep(); draw(); window.scrollTo(0, 0); }
+  };
+  var anP = null;
+  function loadAn() {
+    if (window.EPZA) return Promise.resolve();
+    if (anP) return anP;
+    // the newest version of the analytics file (version.json is never cached)
+    return anP = fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (d) {
+      window.EPZ_VERSION = (d && d.v) || String(Date.now());
+      return new Promise(function (ok) { var sc = document.createElement('script'); sc.src = 'teacher-analytics.js?v=' + encodeURIComponent(window.EPZ_VERSION); sc.onload = ok; sc.onerror = function () { anP = null; ok(); }; document.head.appendChild(sc); });
+    });
+  }
+  loadAn().then(function () { if (data) draw(); });
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden && code && data && Date.now() - lastOk > 20000) load(false); });
   if (code) { app.innerHTML = '<div class="empty">Loading…</div>'; load(false); } else loginView('');
