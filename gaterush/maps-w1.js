@@ -404,26 +404,37 @@
   var GR = (window.GR = window.GR || {}); GR.maps = GR.maps || {};
   GR.maps.t10 = {
     id: "t10", n: 10, world: 1, topic: "mixed-tenses", title: "Mixed Tenses", name: "Time Portal Gauntlet", icon: "🌀", color: "#8B5CF6", gates: 6,
-    blurb: "Every section jumps to another time through a portal: split paths, spinning discs, hammers and blinking tiles.",
+    blurb: "Every section jumps to another time through a portal: split paths, portal pads, sliding walls and hammers on moving floors.",
     env: { gate: ["#5B4B8A", "#27C3C3"], sky: "#2B2160", ground: "#3B2A6B", fx: "sparks", stars: true, clouds: false, hemi: ["#EDE6FF", "#3B2A6B", 1.15], sun: ["#F4EEFF", 1.2], fogK: 1.15 },
     build: function (B, o) {
       var K = GR.kits.w1, C = GR.course(B, o, { side: K.side(["portal", "gear", "clock", "portal", "hourglass"], ["#8B5CF6", "#3B2A6B"]), arch: K.arch("#8B5CF6") }, { deck: "#5B4B8A", deck2: "#3B2A6B", under: "#2B2160", trim: "#27C3C3", rail: "#7C5CFA", plat: "#27C3C3", plat2: "#F2B632", tile: ["#B9A5FF", "#9B86F2"], low: "#E5484D" });
       
+      // The last map of the Tenses World mixes everything: a choice of route at almost every stretch, obstacles riding on moving
+      // floors, and a portal shortcut (two jump pads over a drop) that skips a slow lane if you hit both pads.
       C.start();
-      C.fork(30);
-      C.gate();
-      C.spins(2);
-      C.gate();
-      C.hammers(2);
-      C.gate();
-      C.tiles(3);
-      C.gate();
-      C.pad({ up: 2 });
-      C.belt(20, { vf: -2.5 });
-      C.gate();
+      // 1 · the first fork: a quick narrow lane with sweepers, or a wider lane of blinking tiles
       C.fork(28);
       C.gate();
-      C.spins(3, { w: 1.3 });
+      // 2 · a moving walkway carries you into sliding walls, faster than you would like
+      C.walls({ n: 2, low: [1], belt: { vf: 2.2 } });
+      C.gate();
+      // 3 · the portal: two jump pads over a drop (no waiting), or the long way on a push-back belt with low walls
+      C.lanes(24, { k: "pads" }, { k: "belt", vf: -2, lows: [.35, .7] });
+      C.gate();
+      // 4 · a hammer over a floor that pushes you back
+      C.hammers(1, { speed: 2, belt: { vf: -2 } });
+      C.gate();
+      // 5 · moving platforms across the gap
+      C.movers(2, { speed: 1 });
+      C.deck(4);
+      C.gate();
+      // 6 · the second fork, with faster sweepers
+      C.fork(28, { speed: 1.9 });
+      C.gate();
+      // 7 · the gauntlet: sinking tiles, sliding walls on a push-back floor, and the last portal choice
+      C.tiles(2);
+      C.walls({ n: 1, belt: { vf: -2 } });
+      C.lanes(24, { k: "belt", vf: -2.2, lows: [.3, .6, .85] }, { k: "pads" });
       C.finish();
     }
   };
