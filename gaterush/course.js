@@ -45,7 +45,8 @@
     C.tiles = function (rows, d) {   // blinking tiles: each row always keeps at least two tiles on
       d = d || {}; C.gap(1.4); var tw = 3 * E, td = 3.2 * E, cols = [-3.3, 0, 3.3], step = td + 1.4 * GP;
       for (var r = 0; r < rows; r++) cols.forEach(function (x, c) { B.tiles({ x: x, y: C.y, f: C.f + td / 2 + r * step, w: tw, d: td, th: .8, color: P.tile[r % 2], period: 4.8, on: 3.6 + (E > 1 ? .4 : 0), phase: (r * 1.3 + c * 1.6) % 4.8 }); });
-      C.f += rows * step - 1.4 * GP; C.gap(d.last || 2.2);
+      // the last gap matches the gaps between rows: with a wider one, a full-speed jump from the second-to-last row lands in it
+      C.f += rows * step - 1.4 * GP; C.gap(d.last || 1.4);
     };
     C.fallers = function (n, d) {   // platforms that drop shortly after you land; d.rise makes each one higher than the last (a climb)
       d = d || {}; C.gap(1.5); var dd = 5.5 * E, rise = d.rise || 0, y0 = C.y;
@@ -90,9 +91,10 @@
     C.fork = function (len, d) {   // the path splits: a quick narrow lane with sweepers, or a wider lane of blinking tiles
       d = d || {}; var f0 = C.f, w = 2.6 * E;
       B.slab(-4.8, -4.8 + w, f0, f0 + len, C.y, 1, d.color || "#B07A45");
-      for (var s = f0 + 7; s < f0 + len - 4; s += 11) B.sweeper({ x: -4.8 + w / 2, y: C.y, f: s, len: 2.2, speed: 1.5 * SP, phase: s });
-      var rows = Math.floor((len - 2) / 4.6);
-      for (var r = 0; r < rows; r++) B.tiles({ x: 2.6, y: C.y, f: f0 + 2 + r * 4.6, w: 4.2 * E, d: 3.2 * E, th: .8, color: P.tile[r % 2], period: 4.8, on: 3.6, phase: (r * 1.7) % 4.8 });
+      for (var s = f0 + 7; s < f0 + len - 4; s += 11) B.sweeper({ x: -4.8 + w / 2, y: C.y, f: s, len: 2.2, speed: (d.speed || 1.5) * SP, phase: s });
+      // tile rows spread evenly from one end of the fork to the other (the old spacing left a gap of 6 at the far end)
+      var td = 3.2 * E, rows = Math.max(1, Math.ceil((len - 1.3) / (td + 1.3))), tg = (len - rows * td) / (rows + 1);   // gaps 0.4–1.3: a full-speed jump lands two rows on
+      for (var r = 0; r < rows; r++) B.tiles({ x: 2.6, y: C.y, f: f0 + tg + td / 2 + r * (td + tg), w: 4.2 * E, d: td, th: .8, color: P.tile[r % 2], period: 4.8, on: 3.6, phase: (r * 1.7) % 4.8 });
       coinRow(f0 + 3, f0 + len - 3, 5, -4.8 + w / 2); C.f = f0 + len;
     };
     /* ---------------- obstacles on a floor ---------------- */
@@ -112,6 +114,7 @@
          { k: "stones", n }                          stepping stones over a drop (3 fit in 28)
          { k: "tiles" }                              blinking tiles
          { k: "balls", n, speed, r }                 a plain lane with boulders rolling down it
+         { k: "pads" }                               a portal shortcut: two jump pads over a drop (lane length 24)
        The harder lane is meant to be the quicker one, and it carries more coins. */
     C.lanes = function (len, L, R) {
       var f0 = C.f, f1 = f0 + len, y = C.y;
@@ -128,13 +131,25 @@
           // stones deep enough that a full-speed jump (about 6.8) from one lands on the next rather than sailing over it
           var n = d.n || 3, sd = 4.5 * E, gp = (len - n * sd) / (n + 1);
           for (k = 0; k < n; k++) { var sf = f0 + gp + k * (sd + gp); B.slab(cx - w * .32 * E, cx + w * .32 * E, sf, sf + sd, y, 1.2, k % 2 ? P.plat2 : P.plat); B.coin(cx, y + 1.6, sf + sd / 2); }
+        } else if (d.k === "pads") {
+          // a portal shortcut (lane length 23–25, 24 is best): a walk-on pad throws you onto an island, a second pad throws you
+          // past the end of the lane onto the next floor. A pad flight covers about 11, so the island sits 9–16.5 along.
+          // The pads are flush with the floor and nothing lies under them: a pad that overlaps a narrow floor pushes a runner who
+          // touches its edge sideways, off the floor. They are as wide as the lane, so you cannot slip past one.
+          var pw = w - .3, isl0 = f1 - 15;
+          B.slab(x0, x1, f0, f0 + .5, y, 1, P.deck);
+          var pa = B.pad({ x: cx, y: y, f: f0 + 1.7, w: pw, d: 2.4 }); pa.walk = true;
+          B.slab(cx - w * .42, cx + w * .42, isl0, f1 - 10, y, 1, P.plat2);
+          var pb = B.pad({ x: cx, y: y, f: f1 - 8.8, w: pw, d: 2.4 }); pb.walk = true;
+          for (k = 0; k < 3; k++) { B.coin(cx, y + 5 + (k === 1 ? .8 : 0), f0 + 4 + k * 2); B.coin(cx, y + 5 + (k === 1 ? .8 : 0), f1 - 6 + k * 2); }
         } else if (d.k === "balls") {
           B.slab(x0, x1, f0, f1, y, 3, P.deck);
           [[-1, 0], [1, .5]].slice(0, d.n || 2).forEach(function (b) { B.ball({ x: cx + b[0] * w * .22, y: y, f0: f0 + 2, f1: f1, r: d.r || 1, speed: (d.speed || 8) * SP, phase: b[1] }); });
           coinRow(f0 + 3, f1 - 3, Math.round(len / 5), cx);
         } else if (d.k === "tiles") {
-          var td = 3.2 * E, step = td + 1.2 * GP, rows = Math.floor((len - 1) / step);
-          for (k = 0; k < rows; k++) B.tiles({ x: cx, y: y, f: f0 + 1 + td / 2 + k * step, w: w - .4, d: td, th: .8, color: P.tile[k % 2], period: 4.8, on: 3.9 + (E > 1 ? .4 : 0), phase: (k * 1.6) % 4.8 });   // a little longer up than C.tiles: in a lane you cannot step aside to another tile
+          // rows spread evenly along the lane, with the same small gap at both ends (so no long jump onto the next floor)
+          var td = 3.2 * E, rows = Math.max(1, Math.ceil((len - 1.3) / (td + 1.3))), tg = (len - rows * td) / (rows + 1);   // gaps 0.4–1.3: a full-speed jump lands two rows on
+          for (k = 0; k < rows; k++) B.tiles({ x: cx, y: y, f: f0 + tg + td / 2 + k * (td + tg), w: w - .4, d: td, th: .8, color: P.tile[k % 2], period: 4.8, on: 3.9 + (E > 1 ? .4 : 0), phase: (k * 1.6) % 4.8 });   // a little longer up than C.tiles: in a lane you cannot step aside to another tile
           coinRow(f0 + 3, f1 - 3, rows, cx);
         } else {
           B.slab(x0, x1, f0, f1, y, 3, P.deck); coinRow(f0 + 4, f1 - 4, Math.max(2, Math.round(len / 10)), cx);
