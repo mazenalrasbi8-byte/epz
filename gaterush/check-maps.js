@@ -278,6 +278,14 @@
       if (s.k === "belt" && Math.max(Math.abs(s.vf), Math.abs(s.vx)) >= 4.5) out.push("a belt at f " + s.f0.toFixed(0) + " moves at " + Math.max(Math.abs(s.vf), Math.abs(s.vx)).toFixed(1) + " (half the run speed or more)");
       if (s.k === "tile" && s.on - 0.12 < 2) out.push("blinking tiles at f " + s.f0.toFixed(0) + " stay up for only " + (s.on - 0.12).toFixed(1) + " s");
     });
+    // a hammer or sweeper hit throws you sideways: over a floor with no rail on a side, a hit becomes a fall
+    W.hazards.forEach(function (h) {
+      if (h.k !== "hammer" && h.k !== "sweeper") return;
+      var fl = W.solids.filter(function (s) { return h.x >= s.x0 && h.x <= s.x1 && h.f >= s.f0 && h.f <= s.f1 && Math.abs(s.y1 - h.y) < 0.05; })[0];
+      if (!fl || fl.x1 - fl.x0 < 4) return;   // a narrow bridge is a deliberate balance test; a walkway 4+ wide should have rails
+      var rail = function (side) { return W.solids.some(function (s) { return h.f >= s.f0 && h.f <= s.f1 && s.y0 >= h.y - 0.05 && s.y1 >= h.y + 1 && (side < 0 ? Math.abs(s.x1 - fl.x0) < 0.7 : Math.abs(s.x0 - fl.x1) < 0.7); }); };
+      if (!rail(-1) || !rail(1)) out.push("a " + h.k + " at f " + h.f.toFixed(0) + " stands over a floor with no rail on " + (!rail(-1) && !rail(1) ? "either side" : "one side") + ": a hit throws you off (a fall, not just a knock)");
+    });
     // a full-speed jump from the end of a floor travels about 6.8: if that lands in the next gap (a short stepping stone),
     // the jump only works as a careful short hop
     var floors = W.solids.filter(function (s) { return s.x1 - s.x0 >= 1.5 && /floor|faller|ice|belt|spin/.test(s.k); });
