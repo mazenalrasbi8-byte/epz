@@ -47,10 +47,10 @@
       for (var r = 0; r < rows; r++) cols.forEach(function (x, c) { B.tiles({ x: x, y: C.y, f: C.f + td / 2 + r * step, w: tw, d: td, th: .8, color: P.tile[r % 2], period: 4.8, on: 3.6 + (E > 1 ? .4 : 0), phase: (r * 1.3 + c * 1.6) % 4.8 }); });
       C.f += rows * step - 1.4 * GP; C.gap(d.last || 2.2);
     };
-    C.fallers = function (n, d) {   // platforms that drop shortly after you land
-      d = d || {}; C.gap(1.5); var dd = 5.5 * E;
-      for (var i = 0; i < n; i++) { B.faller({ x: [0, -1.6, 1.6][i % 3], y: C.y, f: C.f + dd / 2, w: 4 * E, d: dd, th: .9, color: d.color || P.plat2 }); B.coin([0, -1.6, 1.6][i % 3], C.y + 1.6, C.f + dd / 2); C.f += dd + (i < n - 1 ? 1.5 * GP : 0); }
-      C.gap(1.5);
+    C.fallers = function (n, d) {   // platforms that drop shortly after you land; d.rise makes each one higher than the last (a climb)
+      d = d || {}; C.gap(1.5); var dd = 5.5 * E, rise = d.rise || 0, y0 = C.y;
+      for (var i = 0; i < n; i++) { var fy = y0 + rise * (i + 1); B.faller({ x: [0, -1.6, 1.6][i % 3], y: fy, f: C.f + dd / 2, w: 4 * E, d: dd, th: .9, color: d.color || P.plat2 }); B.coin([0, -1.6, 1.6][i % 3], fy + 1.6, C.f + dd / 2); C.f += dd + (i < n - 1 ? 1.5 * GP : 0); }
+      C.y = y0 + rise * n; C.gap(1.5);
     };
     C.spins = function (n, d) {   // spinning discs with short gaps between them
       d = d || {}; C.gap(1.4); var r = 3.2 * E;
@@ -109,8 +109,9 @@
     /* the path splits into two lanes with a wall between them, and they meet again on the next floor. Each lane is one of:
          { k: "deck" }                               a plain lane
          { k: "belt", vf, vx, lows: [0..1] }         a conveyor lane (vf > 0 carries you forward: an express lane), with low walls to jump
-         { k: "stones", n }                          stepping stones over a drop
+         { k: "stones", n }                          stepping stones over a drop (3 fit in 28)
          { k: "tiles" }                              blinking tiles
+         { k: "balls", n, speed, r }                 a plain lane with boulders rolling down it
        The harder lane is meant to be the quicker one, and it carries more coins. */
     C.lanes = function (len, L, R) {
       var f0 = C.f, f1 = f0 + len, y = C.y;
@@ -124,8 +125,13 @@
           (d.lows || []).forEach(function (q) { B.slider({ cx: cx, amp: w * .2, w: w * .6, h: .9, y: y, f: f0 + len * q, speed: 2 * SP, phase: q * 6, color: P.low }); });
           coinRow(f0 + 2, f1 - 2, Math.round(len / 4), cx);
         } else if (d.k === "stones") {
-          var n = d.n || 4, sd = 3 * E, gp = (len - n * sd) / (n + 1);
+          // stones deep enough that a full-speed jump (about 6.8) from one lands on the next rather than sailing over it
+          var n = d.n || 3, sd = 4.5 * E, gp = (len - n * sd) / (n + 1);
           for (k = 0; k < n; k++) { var sf = f0 + gp + k * (sd + gp); B.slab(cx - w * .32 * E, cx + w * .32 * E, sf, sf + sd, y, 1.2, k % 2 ? P.plat2 : P.plat); B.coin(cx, y + 1.6, sf + sd / 2); }
+        } else if (d.k === "balls") {
+          B.slab(x0, x1, f0, f1, y, 3, P.deck);
+          [[-1, 0], [1, .5]].slice(0, d.n || 2).forEach(function (b) { B.ball({ x: cx + b[0] * w * .22, y: y, f0: f0 + 2, f1: f1, r: d.r || 1, speed: (d.speed || 8) * SP, phase: b[1] }); });
+          coinRow(f0 + 3, f1 - 3, Math.round(len / 5), cx);
         } else if (d.k === "tiles") {
           var td = 3.2 * E, step = td + 1.2 * GP, rows = Math.floor((len - 1) / step);
           for (k = 0; k < rows; k++) B.tiles({ x: cx, y: y, f: f0 + 1 + td / 2 + k * step, w: w - .4, d: td, th: .8, color: P.tile[k % 2], period: 4.8, on: 3.6 + (E > 1 ? .4 : 0), phase: (k * 1.6) % 4.8 });
