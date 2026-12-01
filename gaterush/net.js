@@ -123,13 +123,20 @@
     "present-simple": /present simple/i, "present-continuous": /present (simple )?(or |, |& |and )?(simple )?continuous|present continuous/i,
     "past-simple": /past simple/i, "past-continuous": /past continuous/i, "present-perfect": /present perfect(?!.*continuous)|for or since|ever, never|already, yet/i,
     "past-perfect": /past perfect/i, "future-simple": /future|\bwill\b/i, "future-forms": /future|going to/i,
-    "present-perfect-continuous": /present perfect continuous|present perfect or present perfect continuous/i, "mixed-tenses": /tenses|past simple|present simple|future/i
+    "present-perfect-continuous": /present perfect continuous|present perfect or present perfect continuous/i, "mixed-tenses": /tenses|past simple|present simple|future/i,
+    // World 2 · Grammar Kingdom
+    "subject-verb-agreement": /subject.verb|agreement/i, "articles": /\barticles?\b|a, an,? (or|and|&) the/i, "prepositions": /preposition/i, "pronouns": /pronoun/i,
+    "adjectives-adverbs": /adjectives? (and|&|or) adverbs?|adverbs?/i, "comparatives-superlatives": /comparative|superlative|comparing/i, "modal-verbs": /modal/i,
+    "passive-voice": /passive/i, "reported-speech": /reported speech|indirect speech/i, "gerunds-infinitives": /gerund|infinitive|-ing form/i
   };
+  // which world (question file) a topic belongs to
+  var W2 = ["subject-verb-agreement", "articles", "prepositions", "pronouns", "adjectives-adverbs", "comparatives-superlatives", "modal-verbs", "passive-voice", "reported-speech", "gerunds-infinitives"];
+  function worldOf(topic) { return W2.indexOf(topic) > -1 ? 2 : 1; }
   net.loadTopic = function (topic) {
     var g = (H().me().grade || "9"), key = g + "/" + topic;
     if (topicCache[key]) return Promise.resolve(topicCache[key]);
-    // one file per grade and world (World 1 = the tenses), e.g. gaterush/q-g9-w1.json
-    var get = function (gr) { return fetch("gaterush/q-g" + gr + "-w1.json?v=" + (window.EPZ_VERSION || 1)).then(function (r) { if (!r.ok) throw new Error("no " + gr); return r.json(); }).then(function (d) { if (!d.topics || !d.topics[topic]) throw new Error("no topic"); return d.topics[topic]; }); };
+    // one file per grade and world (World 1 = the tenses, World 2 = grammar), e.g. gaterush/q-g9-w2.json
+    var get = function (gr) { return fetch("gaterush/q-g" + gr + "-w" + worldOf(topic) + ".json?v=" + (window.EPZ_VERSION || 1)).then(function (r) { if (!r.ok) throw new Error("no " + gr); return r.json(); }).then(function (d) { if (!d.topics || !d.topics[topic]) throw new Error("no topic"); return d.topics[topic]; }); };
     return get(g).catch(function () { return get("9"); }).then(function (d) { topicCache[key] = d; return d; });
   };
   function seenKey(k) { return "gr-seen-" + k; }

@@ -175,6 +175,36 @@
       coinRow(f0 + 3, f0 + len - 3, Math.round(len / 5), fx > 0 ? -1.5 : 1.5); C.f = f0 + len;
     };
     C.lows = function (n, d) { d = d || {}; var f0 = floor(10 * n + 6, d); for (var i = 0; i < n; i++) B.slider({ cx: 0, amp: 2.4, w: 5.5, h: .9, y: C.y, f: f0 + 7 + i * 10, speed: 2 * SP, phase: i * 1.7, color: P.low }); coinRow(f0 + 4, f0 + 10 * n, n, 0); };
+    /* ---------------- World 2 (Grammar Kingdom) obstacles (epz-patch:maps) ---------------- */
+    // wall punchers: blocks shoot out from the side walls across half the floor, then pull back slowly; they take turns sides
+    C.punchers = function (n, d) {
+      d = d || {}; var f0 = floor(11 * n + 7, d), per = (d.period || 2.6) * E, reach = 4.6;
+      for (var i = 0; i < n; i++) (function (f, side, ph) {
+        var home = side * (5 + reach / 2 + .1), out = side * (5 - reach / 2 - .1);
+        B.slider({ cx: home, amp: reach / 2, w: reach, h: 1.7, y: C.y, f: f, speed: 2 * Math.PI / per, phase: ph, color: d.color || P.wall,
+          fn: function (t) { var k = ((t + ph) % per) / per, u = k < .12 ? k / .12 : k < .3 ? 1 : k < .65 ? 1 - (k - .3) / .35 : 0; return home + (out - home) * u; } });
+        B.deco(side * 5, side * 5.9, f - 1.2, f + 1.2, C.y, C.y + 2.6, "#2A2F36");
+      })(f0 + 8 + i * 11, i % 2 ? 1 : -1, i * .9);
+      coinRow(f0 + 3, f0 + 11 * n, n + 2, 0);
+    };
+    // bumper posts in a staggered pattern: bump into one and it bounces you away (no stun); find the way through
+    C.bumpers = function (len, d) {
+      d = d || {}; var f0 = floor(len + 4, d), r = (d.r || .9) / Math.sqrt(E);
+      for (var f = f0 + 6, row = 0; f < f0 + len - 2; f += 5, row++) (row % 2 ? [-3.2, 0, 3.2] : [-1.6, 1.6]).forEach(function (x, j) { B.bumper({ x: x + (d.drift ? Math.sin(row) * .5 : 0), y: C.y, f: f, r: r, color: (row + j) % 2 ? P.plat2 : P.plat }); });
+      coinRow(f0 + 4, f0 + len, Math.round(len / 6), 0);
+    };
+    // cannons at the side roll balls straight across the floor; cross between the shots
+    C.cannons = function (n, d) {
+      d = d || {}; var f0 = floor(10 * n + 8, d);
+      for (var i = 0; i < n; i++) B.cannon({ f: f0 + 8 + i * 10, y: C.y, side: i % 2 ? 1 : -1, speed: (d.speed || 9) * SP, phase: i * .37, r: .8 });
+      coinRow(f0 + 3, f0 + 10 * n + 4, n + 2, 0);
+    };
+    // flipping tiles: rows of tiles over a drop that tip over in turn (like blinking tiles, but you can watch them turn)
+    C.flips = function (rows, d) {
+      d = d || {}; C.gap(1.4); var tw = 4.4 * E, td = 3.2 * E, xs = d.wide ? [-2.6, 2.6] : [-2.4, 2.4], step = td + 1.3 * GP;
+      for (var r = 0; r < rows; r++) xs.forEach(function (x, c) { B.tiles({ x: x, y: C.y, f: C.f + td / 2 + r * step, w: tw, d: td, th: .6, color: P.tile[(r + c) % 2], period: 4, on: 2.9 + (E > 1 ? .3 : 0), phase: (r * 1.1 + c * 2) % 4, flip: true, side: c ? 1 : -1 }); });
+      C.f += rows * step - 1.3 * GP; C.gap(d.last || 1.8);
+    };
     return C;
   };
 })();

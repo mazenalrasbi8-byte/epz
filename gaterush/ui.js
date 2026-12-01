@@ -226,15 +226,27 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
       '<details class="gr-how"><summary>How scoring works</summary><ul><li><b>Run</b> with WASD or arrows and <b>jump</b> with Space. On a phone, use the joystick and jump button.</li><li><b>Read the question</b>, then run into the right door. A wrong one bounces you back and costs 2 seconds.</li><li>Points: ' + n.cfg.per_correct + ' per correct answer, a speed bonus, coins and −' + n.cfg.hit_pen + ' per obstacle hit.</li><li>Your <b>best race</b> of the week counts, up to ' + max + ' scored races. See <b>Prizes</b> for what the top places win.</li></ul></details>' +
       '<button id="gr-adm" type="button" class="gr-admlink">Teacher tools</button>';
   }
-  /* ---------- topic maps (epz-patch:maps): World 1, Topic mode and Book mode, personal bests on this phone ---------- */
+  /* ---------- topic maps (epz-patch:maps): World 1 and World 2, Topic mode and Book mode, personal bests on this phone ---------- */
   var MAPS = [["t01", "⏰", "Present Simple", "Daily Routine Town", "#F2B632"], ["t02", "🎬", "Present Continuous", "Live TV Studio", "#7C5CFA"], ["t03", "🦴", "Past Simple", "Dinosaur Dig Site", "#E8590C"],
     ["t04", "🚂", "Past Continuous", "Midnight Express", "#2B41C4"], ["t05", "🏆", "Present Perfect", "Hall of Achievements", "#C9A227"], ["t06", "🏛️", "Past Perfect", "Layers of the Ancient Ruins", "#4E9A57"],
-    ["t07", "🚀", "Future Simple", "Rocket Launch Base", "#E5484D"], ["t08", "⛈️", "Future Forms", "Weather Forecast Tower", "#46617A"], ["t09", "⏳", "Present Perfect Continuous", "Hourglass Desert", "#C98F12"], ["t10", "🌀", "Mixed Tenses", "Time Portal Gauntlet", "#8B5CF6"]];
-  var TOPIC = { t01: "present-simple", t02: "present-continuous", t03: "past-simple", t04: "past-continuous", t05: "present-perfect", t06: "past-perfect", t07: "future-simple", t08: "future-forms", t09: "present-perfect-continuous", t10: "mixed-tenses" };
+    ["t07", "🚀", "Future Simple", "Rocket Launch Base", "#E5484D"], ["t08", "⛈️", "Future Forms", "Weather Forecast Tower", "#46617A"], ["t09", "⏳", "Present Perfect Continuous", "Hourglass Desert", "#C98F12"], ["t10", "🌀", "Mixed Tenses", "Time Portal Gauntlet", "#8B5CF6"],
+    // World 2 · Grammar Kingdom
+    ["t11", "🌉", "Subject–Verb Agreement", "Twin Bridges Keep", "#3E5BA9"], ["t12", "🏪", "Articles", "Royal Market Square", "#E8590C"], ["t13", "🏰", "Prepositions", "In-On-Under Fortress", "#2A9D8F"],
+    ["t14", "🪞", "Pronouns", "Hall of Mirrors", "#8B5CF6"], ["t15", "🎨", "Adjectives & Adverbs", "Painters' Workshop Tower", "#E5484D"], ["t16", "🗼", "Comparatives & Superlatives", "Tallest Tower Climb", "#C9A227"],
+    ["t17", "🛡️", "Modal Verbs", "Knight Training Yard", "#B3262A"], ["t18", "🏭", "Passive Voice", "Royal Factory", "#5B6670"], ["t19", "🏜️", "Reported Speech", "Echo Canyon Castle", "#C0643A"], ["t20", "🎪", "Gerunds & Infinitives", "Royal Games Festival", "#2A9D8F"]];
+  var WORLDS = [[1, "World 1 · Tenses", "Ten maps for the English tenses."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."]];
+  function worldOf(id) { return +String(id).slice(1) > 10 ? 2 : 1; }
+  var TOPIC = { t01: "present-simple", t02: "present-continuous", t03: "past-simple", t04: "past-continuous", t05: "present-perfect", t06: "past-perfect", t07: "future-simple", t08: "future-forms", t09: "present-perfect-continuous", t10: "mixed-tenses",
+    t11: "subject-verb-agreement", t12: "articles", t13: "prepositions", t14: "pronouns", t15: "adjectives-adverbs", t16: "comparatives-superlatives", t17: "modal-verbs", t18: "passive-voice", t19: "reported-speech", t20: "gerunds-infinitives" };
   function pref() { try { return JSON.parse(localStorage.getItem("gr-maps-pref") || "{}"); } catch (e) { return {}; } }
   function setPref(k, v) { try { var p = pref(); p[k] = v; localStorage.setItem("gr-maps-pref", JSON.stringify(p)); } catch (e) {} }
   function pbs() { try { return JSON.parse(localStorage.getItem("gr-pb-v1") || "{}"); } catch (e) { return {}; } }
-  function lessonMap(l, i) { var t = (l.title || "").toLowerCase(); return /present simple/.test(t) ? "t01" : /past simple/.test(t) ? "t03" : /future/.test(t) ? "t08" : MAPS[i % MAPS.length][0]; }
+  function lessonMap(l, i) {
+    var t = (l.title || "").toLowerCase();
+    return /present simple/.test(t) ? "t01" : /past simple/.test(t) ? "t03" : /future/.test(t) ? "t08" :
+      /article/.test(t) ? "t12" : /compar|superlative/.test(t) ? "t16" : /preposition/.test(t) ? "t13" : /-ing|gerund|infinitive|advice|suggest/.test(t) ? "t20" :
+      /passive/.test(t) ? "t18" : /reported/.test(t) ? "t19" : /modal|should|must/.test(t) ? "t17" : /pronoun/.test(t) ? "t14" : /adverb/.test(t) ? "t15" : MAPS[i % 10][0];
+  }
   function mapsHtml() {
     var h = H(), p = pref(), mode = p.mode || "topic", easy = !!p.easy, best = pbs(), n = net();
     var opt = function (attr, val, on, ic, t, d) { return '<button type="button" class="gr-opt' + (on ? " on" : "") + '" ' + attr + '="' + val + '" aria-pressed="' + on + '"><b>' + ic + esc(t) + "</b><span>" + esc(d) + "</span></button>"; };
@@ -244,9 +256,10 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
       '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' +
       opt("data-easy", "0", !easy, "", "Normal", "The standard course.") + opt("data-easy", "1", easy, "", "Easy", "Bigger platforms, slower obstacles, shorter gaps.") + '</div></div>';
     var diff = easy ? "Easy" : "Normal";
-    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><p class="gr-sub">Choose a map to start.</p><div class="gr-maps">' + MAPS.map(function (m, i) {
+    var world = p.world === 2 ? 2 : 1;
+    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><div class="gr-opts" role="group" aria-label="World">' + WORLDS.map(function (w) { return opt("data-world", w[0], world === w[0], "", w[1], w[2]); }).join("") + '</div><p class="gr-sub" style="margin-top:10px">Choose a map to start.</p><div class="gr-maps">' + MAPS.filter(function (m) { return worldOf(m[0]) === world; }).map(function (m) {
       var b = best[m[0]];
-      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>Map ' + (i + 1) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(m[2]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
+      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>Map ' + (+m[0].slice(1)) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(m[2]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
     }).join("") + "</div></div>";
     var units = n.bookUnits(), g = String(h.me().grade || "9");
     if (!units.length || g !== "9") return head + '<div class="gr-sec"><h2>Book mode</h2>' + stateHtml("book", "Book 9A only for now", "Book mode uses the Grade 9 textbook. More books are coming. For now, choose Topic maps.", false) + '</div>';
@@ -257,6 +270,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
   function bindMaps(app) {
     app.querySelectorAll("[data-mode]").forEach(function (b) { b.addEventListener("click", function () { setPref("mode", b.dataset.mode); draw(); }); });
+    app.querySelectorAll("[data-world]").forEach(function (b) { b.addEventListener("click", function () { setPref("world", +b.dataset.world); draw(); }); });
     app.querySelectorAll("[data-easy]").forEach(function (b) { b.addEventListener("click", function () { setPref("easy", b.dataset.easy === "1"); draw(); }); });
     app.querySelectorAll(".gr-mapc").forEach(function (b) { b.addEventListener("click", function () { ui.startRace({ map: b.dataset.map, topic: TOPIC[b.dataset.map], easy: !!pref().easy }); }); });
     app.querySelectorAll(".gr-les").forEach(function (b) { b.addEventListener("click", function () { ui.startRace({ map: b.dataset.map, book: { u: b.dataset.u, l: b.dataset.l }, easy: !!pref().easy }); }); });
@@ -265,7 +279,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w1.js"); }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* ---------- shared states ---------- */

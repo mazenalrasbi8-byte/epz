@@ -48,6 +48,8 @@
       sweeper: function (d) { W.hazards.push({ k: "sweeper", f: d.f, x: d.x, y: d.y, r: d.len, period: 2 * Math.PI / Math.abs(d.speed || 1) }); return {}; },
       hammer: function (d) { W.hazards.push({ k: "hammer", f: d.f, x: d.x, y: d.y, r: d.len * Math.sin(Math.abs(d.amp)), period: 2 * Math.PI / Math.abs(d.speed || 1) }); },
       ball: function (d) { W.hazards.push({ k: "ball", f: (d.f0 + d.f1) / 2, f0: d.f0, f1: d.f1, x: d.x, y: d.y, speed: d.speed, br: d.r || 1 }); },
+      bumper: function (d) { W.hazards.push({ k: "bumper", f: d.f, x: d.x, y: d.y, r: d.r }); },
+      cannon: function (d) { W.hazards.push({ k: "cannon", f: d.f, x: 0, y: d.y, r: 6, period: 20 / Math.abs(d.speed || 1) }); },
       slider: function (d) { W.hazards.push({ k: d.h < 1.1 ? "low wall" : "wall", f: d.f, x: d.cx, y: d.y, r: d.amp + d.w / 2, period: 2 * Math.PI / Math.abs(d.speed || 1) }); return {}; },
       belt: function (d) { var s = solid(d.x0, d.x1, d.f0, d.f1, d.top - (d.th || 1), d.top, "belt"); s.vf = d.vf || 0; s.vx = d.vx || 0; return s; },
       ice: function (x0, x1, f0, f1, top, th) { return solid(x0, x1, f0, f1, top - (th || 1), top, "ice"); },
