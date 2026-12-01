@@ -264,7 +264,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   var mapReady = {};
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
-    var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=3"; s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
+    var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=4"; s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
     return mapReady[id] = js("course.js").then(function () { return js("maps-w1.js"); }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
