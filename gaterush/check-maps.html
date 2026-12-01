@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Gate Rush map checker (developer tool, not linked from the site). Open this file in a browser; see check-maps.js for what it checks. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gate Rush map check</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 24px; color: #13232F; background: #FAFAF7; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 28px 0 8px; }
+  .muted { color: #5D6B7A; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid #DDE2E8; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #F0F3F6; font-weight: 600; }
+  .pass { color: #0B7A63; font-weight: 600; } .fail { color: #B3262A; font-weight: 600; } .warn { color: #A15C00; }
+  code { font: 12px ui-monospace, monospace; }
+  ul { margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<h1>Gate Rush map check</h1>
+<p class="muted" id="sum">Building every map…</p>
+<div id="out"></div>
+<script src="course.js"></script>
+<script src="maps-w1.js"></script>
+<script src="map-fort.js"></script>
+<script src="check-maps.js"></script>
+<script>
+(function () {
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function score(h) { return h == null ? "—" : '<span class="' + (h > GRCheck.TIGHT ? "fail" : h > GRCheck.FINE ? "warn" : "pass") + '">' + h.toFixed(2) + "</span>"; }
+  setTimeout(function () {
+    var R; try { R = GRCheck.run(); } catch (e) { document.getElementById("sum").textContent = "The checker failed: " + e.message; throw e; }
+    window.__grReport = R;
+    var bad = R.rows.filter(function (r) { return r.problems.length; }).length;
+    document.getElementById("sum").innerHTML = (R.ok ? '<span class="pass">Every map passes.</span>' : '<span class="fail">' + bad + " of " + R.rows.length + " map runs have problems.</span>") +
+      " Jump scores: ≤ " + GRCheck.FINE + " fine, ≤ " + GRCheck.TIGHT + " tight, above that too risky. The full result is in <code>window.__grReport</code>.";
+    var h = "<h2>Maps</h2><table><tr><th>Map</th><th>Mode</th><th>Length</th><th>Finish</th><th>Hardest jump</th><th>Hardest jump in each stretch (start→gate 1 … gate 6→finish)</th><th>Tight jumps on the easiest route</th><th>Problems</th><th>Fairness warnings</th></tr>";
+    R.rows.forEach(function (r) {
+      h += "<tr><td><b>" + esc(r.id) + "</b> " + esc(r.name) + "</td><td>" + (r.easy ? "Easy" : "Normal") + "</td><td>" + r.length + "</td>" +
+        "<td>" + (r.reachable ? '<span class="pass">reachable</span>' : '<span class="fail">stuck</span>') + "</td><td>" + score(r.worst) + "</td><td>" + r.sections.map(score).join(" · ") + "</td>" +
+        "<td>" + (r.hardJumps.length ? "<ul>" + r.hardJumps.map(function (j) { return "<li>" + score(j.h) + " at f " + j.f + " (after gate " + j.section + (j.dy ? ", " + (j.dy > 0 ? "up " : "down ") + Math.abs(j.dy) : "") + (j.mover ? ", moving platform" : "") + ")</li>"; }).join("") + "</ul>" : "—") + "</td>" +
+        "<td>" + (r.problems.length ? '<ul class="fail">' + r.problems.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>" : '<span class="pass">none</span>') + "</td>" +
+        "<td>" + (r.warnings.length ? '<ul class="warn">' + r.warnings.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul>" : "—") + "</td></tr>";
+    });
+    h += "</table><h2>What each map is made of</h2><table><tr><th>Map</th><th>Obstacle sequence (| = question gate)</th></tr>";
+    R.rows.filter(function (r) { return !r.easy; }).forEach(function (r) { h += "<tr><td><b>" + esc(r.id) + "</b></td><td><code>" + esc(r.makeup.join("  ")) + "</code></td></tr>"; });
+    h += "</table><h2>Repetition</h2><table><tr><th>Obstacle</th><th>Used in how many maps</th></tr>";
+    R.repetition.spread.forEach(function (s) { h += "<tr><td><code>" + esc(s.step) + "</code></td><td>" + s.maps + "</td></tr>"; });
+    h += "</table><h3>The same two obstacles back to back in more than one map</h3><table><tr><th>Pair</th><th>Maps</th></tr>";
+    R.repetition.shared.forEach(function (s) { h += "<tr><td><code>" + esc(s.pair) + "</code></td><td>" + s.maps.join(", ") + "</td></tr>"; });
+    h += "</table><h3>The same obstacle more than once in one map</h3><table><tr><th>Map</th><th>Obstacle</th><th>Times</th></tr>";
+    R.repetition.within.forEach(function (s) { h += "<tr><td>" + s.map + "</td><td><code>" + esc(s.step) + "</code></td><td>" + s.times + "</td></tr>"; });
+    document.getElementById("out").innerHTML = h + "</table>";
+  }, 30);
+})();
+</script>
+</body>
+</html>
