@@ -361,25 +361,39 @@
   var GR = (window.GR = window.GR || {}); GR.maps = GR.maps || {};
   GR.maps.t09 = {
     id: "t09", n: 9, world: 1, topic: "present-perfect-continuous", title: "Present Perfect Continuous", name: "Hourglass Desert", icon: "⏳", color: "#C98F12", gates: 6,
-    blurb: "Rivers of flowing sand, sinking pillars and boulders that have been rolling for hours.",
+    blurb: "Rivers of flowing sand, sinking sand tiles and boulders that have been rolling down the dunes for hours.",
     env: { gate: ["#E8C98F", "#8A5A2B"], sky: "#FFE2B0", ground: "#E0B87A", fx: "sand", hemi: ["#FFF4DE", "#C79A62", 1], sun: ["#FFE6B8", 1.4], cloud: "#FFF6E6" },
     build: function (B, o) {
       var K = GR.kits.w1, C = GR.course(B, o, { side: K.side(["hourglass", "dune", "cactus", "hourglass", "rock"], ["#F0D7A6", "#C79A62"]), arch: K.arch("#8A5A2B") }, { deck: "#F0D7A6", deck2: "#D9B074", under: "#B98A52", trim: "#8A5A2B", rail: "#C79A62", plat: "#C98F12", plat2: "#8A5A2B", belt: "#C79A62", stripe: "#F7E6C0" });
       
+      // Flowing sand: sand rivers that push you back or sideways, sinking sand tiles that come and go, and boulders rolling down
+      // the sand rivers toward you. Boulder runs cover the whole floor, so they are dodged by timing (see t03).
+      var L4 = function (sp, ph) { ph = ph || 0; return [[-3.4, sp, ph], [-1.15, sp, ph + .5], [1.15, sp, ph + .25], [3.4, sp, ph + .75]]; };
       C.start();
-      C.belt(30, { vf: -2.5 });
+      // 1 · sinking sand: tiles that sink and rise, then a sand river that pushes you back
+      C.tiles(3);
+      C.belt(18, { vf: -2.2 });
       C.gate();
-      C.pillars(4);
+      // 2 · boulders roll down a sand river: slow, but the sand pushes you back while you wait to slip past
+      C.balls(30, { belt: { vf: -1.8 }, lanes: L4(5) });
       C.gate();
-      C.balls(34);
+      // 3 · a sideways drift: the sand pulls you toward one rail, then more sinking tiles
+      C.belt(18, { vf: 0, vx: -2.6 });
+      C.tiles(3);
       C.gate();
-      C.fallers(3);
+      // 4 · choice: a lane of sinking tiles, or a lane with boulders rolling down it
+      C.lanes(28, { k: "tiles" }, { k: "balls", n: 2, speed: 6 });
       C.gate();
-      C.belt(28, { vf: 0, vx: -2.6 });
+      // 5 · a long field of sinking tiles over the sand
+      C.tiles(5);
       C.gate();
-      C.pillars(5, { zig: true });
+      // 6 · the dune: the drift and a push-back river at once, with boulders
+      C.balls(30, { belt: { vf: -1.5, vx: 1.2 }, lanes: L4(5.5, .1) });
       C.gate();
-      C.balls(30, { lanes: [[-3, 9, 0], [0, 10, .5], [3, 9, .25]] });
+      // 7 · finale: the last sinking tiles, then the fastest boulder run down the sand river to the finish
+      C.tiles(3);
+      C.deck(3);   // a landing, so a boulder hit cannot knock you back onto the tiles
+      C.balls(30, { belt: { vf: -2 }, lanes: L4(7, .2) });
       C.finish();
     }
   };
