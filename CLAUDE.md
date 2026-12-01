@@ -17,3 +17,12 @@ Progress lives in `localStorage` on each phone (`epz-simple-v1`, `epz-learn-v1` 
 ## Delivery
 
 The owner uploads changed files to GitHub by hand from a phone. When delivering, list each file with the folder it goes in, and always include `version.json` and `index.html`.
+
+## Activity log (Teacher panel analytics)
+
+Every activity is logged for the Teacher panel by `epz-patch:log` in `index.html` (records go to Supabase through `epz-analytics.sql`).
+
+- A new activity or game must call `epzLog("begin", {...})` when it starts, `epzLog("answer", ok, question, given, right, skill)` for each answer and `epzLog("end", "done" | "fail" | "quit", {...})` when it ends. Rounds that go through `recordRound()` end automatically.
+- `epzLog` never throws, so logging can never break an activity. The logger only reads the student's state; it must never change or clear it.
+- Gate Rush logs from `gaterush/ui.js` (see `epz-patch:log` there).
+- The Teacher panel is `t-69487315.html`; its analytics screens are in `teacher-analytics.js`. Add new mode names to `MODES` in that file.

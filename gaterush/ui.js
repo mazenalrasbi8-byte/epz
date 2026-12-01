@@ -350,23 +350,32 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     if (!stage) { racing = false; return; }
     if (qs.length < map.gates) { exitStage(); h.toast("Not enough questions for this map yet.", "error", 4500); return; }
     var runPromise = practice ? null : n.startRun();
+    log("begin", { mode: "gaterush", skill: "grammar", topic: practice ? (opt.book ? "Book " + opt.book.u + " · " + opt.book.l : (map.name || opt.map)) : "Weekly race", level: practice ? "practice" : "race", extra: { map: practice ? opt.map : "fort", easy: opt.easy ? 1 : 0 } });
     stage.innerHTML = "";
     try {
       var cfg = h.avatarCfg();
       game = GR.Game({ T: T, host: h, container: stage, map: map, questions: qs, cfg: cfg, colors: h.colors(cfg), easy: !!opt.easy,
         onFinish: function (res) { practice ? onPractice(res, opt, map) : onFinish(res, runPromise); },
-        onRestart: function () { disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); ui.startRace(opt); },
+        onRestart: function () { logQuit(); disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); ui.startRace(opt); },
         onExit: function () { exitStage(); } });
       game.start(); /[?&]grdebug/.test(location.search) && (GR.game = game);
     } catch (e) { console.error(e); exitStage(); h.toast("Gate Rush could not start on this device.", "error", 4500); }
   };
+  // epz-patch:log — each race is saved for the Teacher panel (see epz-patch:log in index.html)
+  function log(a, b, c) { try { window.epzLog && window.epzLog(a, b, c); } catch (e) {} }
+  function logQuit() { try { var R = game && game.debug && game.debug.R; log("end", "quit", R ? { correct: R.correct, wrong: R.wrong, extra: { coins: R.coins, hits: R.hits, stage: R.correct + R.wrong } } : null); } catch (e) {} }
+  function logDone(res, score) {
+    (res.answers || []).forEach(function (a) { log("answer", a.ok, a.q, a.a, a.r, "grammar"); });
+    log("end", "done", { correct: res.correct, wrong: res.wrong, score: score, extra: { coins: res.coins, coinsTotal: res.coinsTotal, hits: res.hits, falls: res.falls, time_ms: res.timeMs, total: res.total, stage: res.total, finish: 1 } });
+  }
   function disposeGame() { try { game && game.dispose(); } catch (e) {} game = null; }
   function exitStage() {
-    disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
+    logQuit(); disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
     var h = H(); if (h.app.dataset.tab === "gaterush" || location.hash === "#gaterush") { h.app.dataset.tab = "gaterush"; draw(); ui.mount && net().sync().then(function () { h.app.dataset.tab === "gaterush" && draw(); }); }
   }
   function onPractice(res, opt, map) {
     var n = net(), host = stage; if (!host) return;
+    logDone(res, 0);
     var acc = res.total ? Math.round(100 * res.correct / res.total) : 0, best = pbs(), prev = best[opt.map], isNew = !prev || res.timeMs < prev;
     if (isNew) { best[opt.map] = res.timeMs; try { localStorage.setItem("gr-pb-v1", JSON.stringify(best)); } catch (e) {} }
     var box = document.createElement("div"); box.className = "grx-results";
@@ -380,7 +389,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
   async function onFinish(res, runPromise) {
     var n = net(), h = H(), host = stage; if (!host) return;
-    res.score = n.score(res); var acc = res.total ? Math.round(100 * res.correct / res.total) : 0, before = n.info ? n.info.best : n.local().best;
+    res.score = n.score(res); logDone(res, res.score); var acc = res.total ? Math.round(100 * res.correct / res.total) : 0, before = n.info ? n.info.best : n.local().best;
     var box = document.createElement("div"); box.className = "grx-results";
     box.innerHTML = '<div class="grx-res"><h2>Race complete!</h2><div class="tm">' + n.fmtTime(res.timeMs) + '</div><div class="pts">+<span id="gr-sc">0</span> pts</div><span id="gr-new"></span>' +
       '<div class="grx-grid"><div><b>' + acc + '%</b><span>English accuracy</span></div><div><b>' + res.correct + '</b><span>Correct</span></div><div><b>' + res.wrong + '</b><span>Incorrect</span></div><div><b>' + res.coins + '/' + res.coinsTotal + '</b><span>Coins</span></div><div><b>' + res.hits + '</b><span>Obstacles hit</span></div><div><b>' + (res.penaltyMs / 1000).toFixed(0) + 's</b><span>Penalties</span></div></div>' +

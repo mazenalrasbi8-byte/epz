@@ -25,3 +25,9 @@ A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
 ## Updates reach every phone
 
 The site version is `window.EPZ_VERSION` in `index.html` and must match `version.json`. Raise both on every change (see CLAUDE.md). Open pages check `version.json` and update themselves at a safe moment (never during a game); saved progress is never touched. The version is shown at the bottom of the home screen.
+
+## Teacher panel analytics
+
+The Teacher panel (`t-69487315.html`) has Dashboard, Games and Learning tabs, a full profile for each student (time on EPZ, game modes, skills, topics, mistakes, timeline) and CSV reports. They read the activity log that every phone sends (`epz-patch:log` in `index.html`).
+
+One-time setup: in Supabase open SQL Editor, paste the whole `epz-analytics.sql` and press Run. It only adds new tables and functions and uses the existing teacher code. Until then, phones keep their records (up to 600) and send them later. Records start on the day the log goes live; real results already saved on a phone are sent once and marked "phone history".
