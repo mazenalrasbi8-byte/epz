@@ -261,26 +261,37 @@
     build: function (B, o) {
       var K = GR.kits.w1, C = GR.course(B, o, { side: K.side(["column", "archway", "vines", "column", "tree"], ["#6BBE5A", "#8A7A5A"]), arch: K.arch("#A89878") }, { deck: "#C9BC9C", deck2: "#A89878", under: "#7A6A4A", trim: "#4E9A57", rail: "#A89878", plat: "#8A7A5A", plat2: "#B8A27A", tile: ["#D9CDB2", "#C9BC9C"] });
       
+      // Going down through the layers: ledges you run off (the gaps are short enough to clear without jumping), swinging hammers,
+      // and in the end hammers waiting on the landings below, so you time the drop as well as the run.
+      var hsp = o && o.easy ? 1 / 1.15 : 1;
+      function ledges(n, len) { for (var i = 0; i < n; i++) { C.gap(1.8); C.drop(1.2); C.deck(len); } }
+      function landings(n, speed) {   // drop onto a short landing with a hammer swinging across it
+        for (var i = 0; i < n; i++) { C.gap(1.8); C.drop(1); var f0 = C.deck(12); B.hammer({ x: 0, y: C.y, f: f0 + 6, piv: 6.8, len: 5.4, amp: 1, speed: speed * hsp, phase: i * 1.7 }); }
+      }
       C.y = 9;
       C.start();
-      C.hammers(2);
+      // 1 · the newest layer: two slow hammers
+      C.hammers(2, { speed: 1.6 });
       C.gate();
-      C.fallers(3);
-      C.drop(2.5);
+      // 2 · down the ledges: run off each edge to the layer below
+      ledges(2, 8);
       C.gate();
-      C.stairs(6, -.5);
-      C.hammers(1, { speed: 2.1 });
+      // 3 · drop straight into a hammer hall
+      ledges(1, 3);
+      C.hammers(2, { speed: 1.9 });
       C.gate();
-      C.stairs(3, .4);
-      C.tiles(3);
+      // 4 · choice: crumbling tiles or stepping stones over the drop
+      C.lanes(28, { k: "tiles" }, { k: "stones", n: 3 });
       C.gate();
-      C.fallers(3);
-      C.drop(2);
+      // 5 · hammers on the landings: time each drop so you land behind the swing
+      landings(3, 2);
       C.gate();
-      C.hammers(2, { speed: 2.2 });
+      // 6 · the narrow passage (walled, so a hit cannot throw you off): the hammers sweep its whole width
+      C.hammers(2, { speed: 2.2, w: 8 });
       C.gate();
-      C.stairs(5, -.5);
-      C.fallers(2);
+      // 7 · finale: two faster hammer landings, then the last hammer in a narrow passage
+      landings(2, 2.4);
+      C.hammers(1, { speed: 2.5, w: 8 });
       C.finish();
     }
   };
