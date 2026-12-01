@@ -288,7 +288,7 @@
     });
     // a full-speed jump from the end of a floor travels about 6.8: if that lands in the next gap (a short stepping stone),
     // the jump only works as a careful short hop
-    var floors = W.solids.filter(function (s) { return s.x1 - s.x0 >= 1.5 && /floor|faller|ice|belt|spin/.test(s.k); });
+    var floors = W.solids.filter(function (s) { return s.x1 - s.x0 >= 1.5 && /floor|faller|ice|belt|spin|tile/.test(s.k); });
     function onFloor(x, f, y) { return floors.some(function (s) { return x >= s.x0 && x <= s.x1 && f >= s.f0 - PR && f <= s.f1 + PR && Math.abs(s.y1 - y) < 0.6; }); }
     floors.forEach(function (s) {
       var x = (s.x0 + s.x1) / 2, y = s.y1;
