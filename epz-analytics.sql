@@ -239,3 +239,8 @@ grant execute on function epz_log(text, text, text, text, text, jsonb, boolean),
   epz_an_mistakes(text, timestamptz, timestamptz, text[]), epz_an_events(text, timestamptz, timestamptz, text[], int),
   epz_an_delete(text, text) to anon, authenticated;
 revoke execute on function epz_an_ok(text) from anon, authenticated, public;
+
+-- make the new functions usable at once, then show that everything was created
+notify pgrst, 'reload schema';
+select case when count(*) = 8 then 'EPZ analytics is ready' else 'Something is missing: run the whole file again' end as result
+  from pg_proc where proname in ('epz_log','epz_log_gr','epz_an_ok','epz_an_summary','epz_an_student','epz_an_mistakes','epz_an_events','epz_an_delete');
