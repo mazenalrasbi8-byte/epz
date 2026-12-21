@@ -1,0 +1,141 @@
+<!doctype html>
+<!-- Word of the Day word-list checker (developer tool, not linked from the site).
+     Serve the repo folder and open this page: it reads WORDS, NEAR and IRREGULAR out of index.html and checks them. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Word of the Day check</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 24px; color: #13232F; background: #FAFAF7; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 24px 0 8px; }
+  .pass { color: #0B7A63; font-weight: 600; } .fail { color: #B3262A; font-weight: 600; } .warn { color: #A15C00; }
+  ul { margin: 0; padding-left: 18px; } code { font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>Word of the Day check</h1>
+<p id="sum">Checking…</p>
+<div id="out"></div>
+<script>
+(async function () {
+  // The 126 words that were in the list before the 400 were added, in rotation order. They must stay first and unchanged in order.
+  var ORIGINAL = "remember arrive wealthy cheap afraid improve empty suggest persuade interpret delicious obvious consistent gradually confident inevitable solution familiar evidence collect decline tiny neglect begin benefit choose angry ancient advice fragile deliberately modern consequence scarce famous optimistic avoid efficient healthy identify predict contribute responsible reveal abundant environment accurate huge mistake assess flexible hurry punctual generous believe temporary friendly independent accept goal diverse crucial repair thorough patient available crowded increase discover kind fresh essential genuine hungry opinion emphasize quiet encourage honest humble prefer reduce journey protect curious shout confirm analyze careful reluctant approximately valuable noisy calm nervous lazy polite traditional brave allow frequent eager maintain rapid significant sufficient success frequently ambitious volunteer sustainable reliable knowledge vague grateful rare destroy obtain tidy expand include describe hostile damage achieve narrow".split(" ");
+  var NEW_COUNT = 400, WANT = { B: 140, I: 140, A: 120 }, POS = ["noun", "verb", "adjective", "adverb"];
+
+  var src = (await (await fetch("index.html", { cache: "no-store" })).text()).replace(/\r\n/g, "\n");
+  function grab(start, end) {
+    var i = src.indexOf(start); if (i < 0) throw new Error("not found: " + start);
+    var j = src.indexOf(end, i); return src.slice(i + start.length, j);
+  }
+  var WORDS = Function("return [" + grab('WORDS = [', '\n  ];\n') + "]")();
+  var NEAR = Function("return [" + grab('NEAR = [', '\n  ].map(') + "]")().map(function (g) { return new Set(g.split(" ")); });
+  var IRREGULAR = Function("return " + grab('var IRREGULAR = ', ';\n'))();
+
+  // same as forms() in index.html
+  function forms(w) {
+    var f = new Set([w, w + "s", w + "es", w + "d", w + "ed", w + "ing", w + "ly", w + "r", w + "er", w + "est"].concat(IRREGULAR[w] || []));
+    if (w.endsWith("e")) { f.add(w.slice(0, -1) + "ing"); f.add(w.slice(0, -1) + "ed"); }
+    if (w.endsWith("y")) ["ies", "ied", "ier", "iest", "ily"].forEach(function (x) { f.add(w.slice(0, -1) + x); });
+    if (/[^aeiou][aeiou][bdgmnprt]$/.test(w)) ["ed", "ing", "er"].forEach(function (x) { f.add(w + w.slice(-1) + x); });
+    return f;
+  }
+  function usesWord(t, w) { return (String(t).toLowerCase().match(/[a-z]+/g) || []).some(function (x) { return forms(w).has(x); }); }
+  function related(a, b) {
+    if (a.w === b.w) return true;
+    var sa = new Set([a.w].concat(a.syn)), sb = new Set([b.w].concat(b.syn));
+    for (var x of sa) if (sb.has(x)) return true;
+    return a.ant.includes(b.w) || b.ant.includes(a.w) || a.syn.includes(b.w) || b.syn.includes(a.w) || NEAR.some(function (g) { return g.has(a.w) && g.has(b.w); });
+  }
+
+  var fails = [], warns = [];
+  function F(w, m) { fails.push("<b>" + w + "</b>: " + m); }
+  function W(w, m) { warns.push("<b>" + w + "</b>: " + m); }
+
+  // 1. original words still first, in order
+  ORIGINAL.forEach(function (w, i) { if (!WORDS[i] || WORDS[i].w !== w) F(w, "original word moved or missing at position " + i); });
+  var NEW = WORDS.slice(ORIGINAL.length);
+  if (NEW.length !== NEW_COUNT) F("count", "expected " + NEW_COUNT + " new words, found " + NEW.length);
+
+  // 2. duplicates across the whole list
+  var seen = new Map();
+  WORDS.forEach(function (x, i) { if (seen.has(x.w)) F(x.w, "duplicate (positions " + seen.get(x.w) + " and " + i + ")"); else seen.set(x.w, i); });
+
+  // 3. new words must not be an inflected form of, or a synonym/antonym of, an old word
+  var oldSet = new Set(ORIGINAL), oldSynAnt = new Set();
+  WORDS.slice(0, ORIGINAL.length).forEach(function (x) { x.syn.concat(x.ant).forEach(function (s) { oldSynAnt.add(s.toLowerCase()); }); });
+  var all = WORDS.map(function (x) { return x.w; });
+  NEW.forEach(function (x) {
+    if (oldSynAnt.has(x.w)) F(x.w, "is already a synonym or antonym of an existing word");
+    all.forEach(function (o) { if (o !== x.w && forms(o).has(x.w)) F(x.w, "is a form of <b>" + o + "</b>"); });
+  });
+  // family check (stems): warning to review by hand
+  function stem(w) { return w.replace(/(ically|ation|ition|ment|ness|ity|ive|ous|ful|less|able|ible|ance|ence|ant|ent|ally|ly|tion|sion|ion|ing|ed|er|or|al|ic|y|e|s)$/, ""); }
+  for (var i = 0; i < WORDS.length; i++) for (var j = Math.max(i + 1, ORIGINAL.length); j < WORDS.length; j++) {
+    var a = WORDS[i].w, b = WORDS[j].w, sa = stem(a), sb = stem(b);
+    if (j < ORIGINAL.length) continue;
+    if (sa.length >= 4 && sb.length >= 4 && (sa === sb || (sa.length >= 5 && b.startsWith(sa)) || (sb.length >= 5 && a.startsWith(sb)))) W(b, "same family as <b>" + a + "</b>?");
+  }
+
+  // 4. every field on every new word
+  NEW.forEach(function (x, k) {
+    var id = x.w || ("#" + k);
+    ["w", "pos", "lv", "ipa", "syl", "d", "ar", "ex", "gap"].forEach(function (f) { if (typeof x[f] !== "string" || !x[f].trim()) F(id, "missing " + f); });
+    ["gx", "syn", "ant", "col", "ms"].forEach(function (f) { if (!Array.isArray(x[f])) F(id, f + " is not a list"); });
+    if (typeof x.st !== "number") F(id, "missing st");
+    if (fails.length > 400) return;
+    if (!/^[a-z]+$/.test(x.w)) F(id, "word must be lower-case letters only (scramble)");
+    if (!POS.includes(x.pos)) F(id, "part of speech " + x.pos);
+    if (!WANT[x.lv]) F(id, "level " + x.lv);
+    var syls = x.syl.split("·");
+    if (syls.join("") !== x.w) F(id, "syllables do not spell the word: " + x.syl);
+    if (!(x.st >= 0 && x.st < syls.length)) F(id, "stress index out of range");
+    var ip = x.ipa.split(".");
+    if (ip.length !== syls.length) F(id, "IPA has " + ip.length + " parts, syllables " + syls.length);
+    else if (syls.length > 1 && ip.findIndex(function (s) { return s.includes("ˈ"); }) !== x.st) F(id, "IPA stress mark is not on syllable " + (x.st + 1));
+    if ((x.ipa.match(/ˈ/g) || []).length !== 1) F(id, "IPA needs exactly one primary stress mark");
+    if (/[.;]$/.test(x.d) || /^[A-Z]/.test(x.d)) F(id, "definition style (lower-case start, no full stop)");
+    if (!/[؀-ۿ]/.test(x.ar)) F(id, "Arabic meaning missing Arabic letters");
+    if (!/[.!?]["']?$/.test(x.ex)) F(id, "example must end with punctuation");
+    if (!usesWord(x.ex, x.w)) F(id, "example does not use the word (or needs IRREGULAR): " + x.ex);
+    if ((x.gap.match(/___/g) || []).length !== 1) F(id, "gap sentence needs exactly one ___");
+    if (usesWord(x.gap, x.w)) F(id, "gap sentence gives the word away");
+    if (x.gx.length !== 3 || new Set(x.gx).size !== 3) F(id, "gx needs 3 different wrong options");
+    if (x.gx.includes(x.w)) F(id, "gx contains the word");
+    x.gx.forEach(function (g) { if (x.syn.includes(g)) F(id, "gap option " + g + " is a synonym (two right answers)"); if (!/^[a-z-]+$/.test(g)) F(id, "gap option " + g); });
+    if (x.syn.length < 1) F(id, "needs at least one synonym");
+    if (x.syn.includes(x.w) || x.ant.includes(x.w)) F(id, "synonym/antonym list contains the word");
+    if (x.syn[0] && x.ant.includes(x.syn[0])) F(id, "first synonym is also an antonym");
+    if (x.col.length !== 3) F(id, "col needs 3 collocations");
+    if (x.ms.length !== 3 || new Set(x.ms).size !== 3) F(id, "ms needs 3 different misspellings");
+    x.ms.forEach(function (m) { if (m === x.w) F(id, "misspelling equals the word"); if (seen.has(m)) F(id, "misspelling " + m + " is a real word in the list"); if (!/^[a-z]+$/.test(m)) F(id, "misspelling " + m); });
+  });
+
+  // 5. level counts and order
+  var cnt = { B: 0, I: 0, A: 0 };
+  NEW.forEach(function (x) { cnt[x.lv]++; });
+  Object.keys(WANT).forEach(function (l) { if (cnt[l] !== WANT[l]) F("levels", l + ": " + cnt[l] + " (want " + WANT[l] + ")"); });
+  var run = 0;
+  WORDS.forEach(function (x, i) { run = x.lv === "A" ? run + 1 : 0; if (run > 2 && i >= ORIGINAL.length) F(x.w, "more than two Advanced words in a row"); });
+
+  // 6. quiz safety: the synonym quiz answer must not also be a headword the quiz can offer as a wrong option
+  NEW.forEach(function (x) {
+    var pool = WORDS.filter(function (o) { return o.pos === x.pos && !related(x, o); });
+    if (pool.length < 3) F(x.w, "fewer than 3 distractor words");
+    pool.forEach(function (o) {
+      if (o.syn.includes(x.syn[0]) || x.syn.includes(o.syn[0])) W(x.w, "could be offered <b>" + o.w + "</b> as a wrong option; they share a synonym meaning");
+    });
+  });
+
+  var pos = {}; NEW.forEach(function (x) { pos[x.pos] = (pos[x.pos] || 0) + 1; });
+  document.getElementById("sum").innerHTML =
+    "Total words: <b>" + WORDS.length + "</b> (original " + ORIGINAL.length + ", new " + NEW.length + "). New by level: B " + cnt.B + ", I " + cnt.I + ", A " + cnt.A +
+    ". New by part of speech: " + Object.keys(pos).map(function (k) { return k + " " + pos[k]; }).join(", ") + ". NEAR groups: " + NEAR.length + ". " +
+    (fails.length ? '<span class="fail">' + fails.length + " problem(s)</span>" : '<span class="pass">PASS: no problems</span>') + ", " + warns.length + " note(s) to review.";
+  document.getElementById("out").innerHTML =
+    (fails.length ? "<h2 class=fail>Problems</h2><ul><li>" + fails.join("</li><li>") + "</li></ul>" : "") +
+    (warns.length ? "<h2 class=warn>Notes to review</h2><ul><li>" + warns.join("</li><li>") + "</li></ul>" : "");
+  window.CHECK = { fails: fails, warns: warns, total: WORDS.length, added: NEW.length };
+})().catch(function (e) { document.getElementById("sum").innerHTML = '<span class="fail">Checker error: ' + e.message + "</span>"; window.CHECK = { error: e.message }; });
+</script>
+</body>
+</html>
