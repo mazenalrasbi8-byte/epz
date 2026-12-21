@@ -1,4 +1,4 @@
-/* EPZ Medium Level course: 7 skills, 39 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (195 tests, 1,950 questions).
+/* EPZ Medium Level course: 7 skills, 44 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (220 tests, 2,200 questions).
    One shared curriculum for Grades 9 to 12. Only the progress is separate, kept per grade and class inside the student's saved state (state.medium).
    A copy of the Easy Level engine (easy/course.js) with its own names, so the Easy Level is never touched. Tests count as the site's Medium level.
    Part content lives in medium/data/<skill>-<n>.js and is loaded only when a student opens that Part. */
@@ -9,7 +9,7 @@
 
   /* ---------------------------------------------------------------- the curriculum (exactly as agreed) */
   E.SKILLS = [
-    { k: "grammar", parts: ["Past Continuous", "Present Perfect", "Future Forms", "Comparatives and Superlatives", "Modal Verbs", "Relative Clauses", "First Conditional", "Reported Speech", "Gerunds and Infinitives"] },
+    { k: "grammar", parts: ["Past Continuous", "Present Perfect", "Future Forms", "Comparatives and Superlatives", "Modal Verbs", "Relative Clauses", "First Conditional", "Reported Speech", "Gerunds and Infinitives", "Present Perfect Continuous", "Subject-Verb Agreement", "Question Tags", "Direct and Indirect Questions", "Linking Words and Conjunctions"] },
     { k: "vocabulary", parts: ["Technology and Innovation", "Environment and Climate Change", "Health and Lifestyle", "Travel and Tourism", "Education and Learning", "Jobs and Workplace", "Synonyms and Antonyms", "Phrasal Verbs"] },
     { k: "reading", parts: ["Identifying the Writer's Purpose", "Understanding Vocabulary in Context", "Distinguishing Facts and Opinions", "Making Inferences", "Identifying Supporting Evidence"] },
     { k: "listening", parts: ["Job Interviews", "News Reports", "Radio Programmes and Podcasts", "Problem-Solving Conversations"] },
@@ -20,6 +20,9 @@
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
   E.READY = { grammar: true, vocabulary: true, reading: true, listening: true, building: true, scramble: true, correction: true };
   E.TESTS = TESTS; E.QS = QS;
+  // the order students see each skill's Parts in (file numbers). New Parts keep new file numbers, so saved progress (stored by file number) never moves; a skill not listed here is shown in file order.
+  E.ORDER = { grammar: [1, 2, 10, 3, 11, 4, 5, 12, 13, 6, 14, 7, 8, 9] };
+  E.order = function (sk) { if (E.ORDER[sk]) return E.ORDER[sk].slice(); var S = E.SKILLS.filter(function (s) { return s.k === sk; })[0]; return S ? S.parts.map(function (_, i) { return i + 1; }) : []; };
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
   var x = function (q, ex) { if (ex) q.explanation = ex; return q; };

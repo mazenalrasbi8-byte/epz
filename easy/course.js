@@ -1,4 +1,4 @@
-/* EPZ Easy Level course: 7 skills, 40 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (200 tests, 2,000 questions).
+/* EPZ Easy Level course: 7 skills, 45 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (225 tests, 2,250 questions).
    One shared curriculum for Grades 9 to 12. Only the progress is separate, kept per grade and class inside the student's saved state (state.easy).
    The tests are ordinary EPZ activities, so the existing question player, feedback, points, streaks, badges and ranking all work unchanged.
    Part content lives in easy/data/<skill>-<n>.js and is loaded only when a student opens that Part. */
@@ -9,7 +9,7 @@
 
   /* ---------------------------------------------------------------- the curriculum (exactly as agreed) */
   E.SKILLS = [
-    { k: "grammar", parts: ["Verb to Be (am, is, are)", "Present Simple", "Present Continuous", "Past Simple", "Subject and Object Pronouns", "Articles (a, an, the)", "Prepositions of Place"] },
+    { k: "grammar", parts: ["Verb to Be (am, is, are)", "Present Simple", "Present Continuous", "Past Simple", "Subject and Object Pronouns", "Articles (a, an, the)", "Prepositions of Place", "Future Simple (Will)", "Zero Conditional", "Quantifiers", "Prepositions of Time and Movement", "Too and Enough"] },
     { k: "vocabulary", parts: ["Family Members", "Food and Drinks", "Animals", "School and Education", "Colors and Shapes", "Daily Activities", "Places Around Us", "Jobs and Occupations"] },
     { k: "reading", parts: ["Personal Information", "Daily Routines", "Short Descriptions", "Places and People", "Short Stories"] },
     { k: "listening", parts: ["Greetings and Introductions", "Numbers, Dates and Time", "Daily Conversations", "Places and Directions", "Simple Instructions"] },
@@ -20,6 +20,9 @@
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
   E.READY = { grammar: true, vocabulary: true, reading: true, listening: true, building: true, scramble: true, correction: true };
   E.TESTS = TESTS; E.QS = QS;
+  // the order students see each skill's Parts in (file numbers). New Parts keep new file numbers, so saved progress (stored by file number) never moves; a skill not listed here is shown in file order.
+  E.ORDER = { grammar: [1, 2, 3, 4, 8, 5, 6, 10, 7, 11, 12, 9] };
+  E.order = function (sk) { if (E.ORDER[sk]) return E.ORDER[sk].slice(); var S = E.SKILLS.filter(function (s) { return s.k === sk; })[0]; return S ? S.parts.map(function (_, i) { return i + 1; }) : []; };
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
   var x = function (q, ex) { if (ex) q.explanation = ex; return q; };

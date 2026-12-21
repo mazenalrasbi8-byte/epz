@@ -15,9 +15,9 @@
   var ORDER = ["grammar", "vocabulary", "reading", "listening", "building", "scramble", "correction"];
   // one line per skill for each level, so switching level visibly changes the cards
   var DESC = {
-    easy: { grammar: "Be, present and past tenses, pronouns, articles", vocabulary: "Family, food, animals, school and jobs", reading: "Short texts about people, places and routines", listening: "Greetings, numbers, directions and instructions", building: "Word order, questions and negatives", scramble: "First, next, then: simple stories in order", correction: "Spelling, capitals, verb forms, punctuation" },
-    medium: { grammar: "Present perfect, future forms, modals, conditionals", vocabulary: "Technology, environment, travel, phrasal verbs", reading: "Purpose, context, fact or opinion, inference", listening: "Interviews, news, podcasts, problem-solving", building: "Complex sentences, conjunctions, transformation", scramble: "Paragraphs, cause and effect, narratives", correction: "Tense consistency, agreement, prepositions" },
-    hard: { grammar: "Perfect tenses, conditionals, passive, modals", vocabulary: "Synonyms, idioms, collocations, academic words", reading: "Critical reading, tone, argument, hidden meaning", listening: "Long conversations, debates, accents, attitude", building: "Transformation, complex and conditional sentences", scramble: "Flashbacks, consequences, paragraph order", correction: "Advanced errors, punctuation, proofreading" }
+    easy: { grammar: "Be, present, past and future tenses, pronouns, articles, quantifiers", vocabulary: "Family, food, animals, school and jobs", reading: "Short texts about people, places and routines", listening: "Greetings, numbers, directions and instructions", building: "Word order, questions and negatives", scramble: "First, next, then: simple stories in order", correction: "Spelling, capitals, verb forms, punctuation" },
+    medium: { grammar: "Perfect tenses, question tags, modals, conditionals", vocabulary: "Technology, environment, travel, phrasal verbs", reading: "Purpose, context, fact or opinion, inference", listening: "Interviews, news, podcasts, problem-solving", building: "Complex sentences, conjunctions, transformation", scramble: "Paragraphs, cause and effect, narratives", correction: "Tense consistency, agreement, prepositions" },
+    hard: { grammar: "Future perfect, all conditionals, wishes, passive, modals", vocabulary: "Synonyms, idioms, collocations, academic words", reading: "Critical reading, tone, argument, hidden meaning", listening: "Long conversations, debates, accents, attitude", building: "Transformation, complex and conditional sentences", scramble: "Flashbacks, consequences, paragraph order", correction: "Advanced errors, punctuation, proofreading" }
   };
   var LEARN_C = "#0E7490", TEST_C = "#B45309";
 
@@ -30,6 +30,8 @@
   function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
   function skillMeta(sk) { return H.SKILLS2[sk]; }
   function partsOf(E, sk) { var S = E.SKILLS.filter(function (s) { return s.k === sk; })[0]; return S ? S.parts : []; }
+  // the order students see (file numbers): addresses and saved progress use the file number, the "Part N" label uses the position in this list
+  function orderOf(E, sk) { return E.order ? E.order(sk) : partsOf(E, sk).map(function (_, i) { return i + 1; }); }
 
   /* progress of one skill in one level: a Part counts as completed when its Learn is finished AND all 5 tests have been taken */
   function skillStats(E, sk) {
@@ -177,11 +179,11 @@
     H.eng(lv).then(function (E) {
       if (location.hash.slice(1).indexOf("practice/" + lv + "/" + sk) !== 0) return;
       var parts = partsOf(E, sk), st = skillStats(E, sk);
-      var rows = parts.map(function (name, i) {
-        var n = i + 1, s = E.stats(sk, n), done = s.learn && s.done === E.TESTS, dots = s.tests.map(function (t) { return '<i class="' + (t ? (t.best >= 8 ? "g" : "d") : "") + '"></i>'; }).join("");
+      var rows = orderOf(E, sk).map(function (n, i) {
+        var name = parts[n - 1], s = E.stats(sk, n), done = s.learn && s.done === E.TESTS, dots = s.tests.map(function (t) { return '<i class="' + (t ? (t.best >= 8 ? "g" : "d") : "") + '"></i>'; }).join("");
         var status = (s.learn ? "Learn ✓" : s.learnStep ? "Learn: step " + (s.learnStep + 1) : "Learn not started") + " · " + s.done + "/" + E.TESTS + " tests" + (s.done ? " · " + s.avg + "%" : "");
         var base = "#practice/" + lv + "/" + sk + "/" + n;
-        return '<div class="px-part' + (done ? " done" : "") + '"><a class="px-part-main" href="' + base + '"><span class="px-no">' + n + '</span><span><b>' + esc(name) + '</b><small>' + esc(status) + '</small><span class="px-dots">' + dots + '</span></span>' + (done ? '<span class="px-tick" title="Completed">' + H.icon("check", 16) + '</span>' : '<span></span>') + '</a>' +
+        return '<div class="px-part' + (done ? " done" : "") + '"><a class="px-part-main" href="' + base + '"><span class="px-no">' + (i + 1) + '</span><span><b>' + esc(name) + '</b><small>' + esc(status) + '</small><span class="px-dots">' + dots + '</span></span>' + (done ? '<span class="px-tick" title="Completed">' + H.icon("check", 16) + '</span>' : '<span></span>') + '</a>' +
           '<div class="px-acts"><a class="px-btn' + (s.learn ? "" : " fill") + '" style="--k:' + LEARN_C + '" href="' + base + '/learn">' + H.icon("book", 16) + ' Learn</a><a class="px-btn' + (s.learn && s.done < E.TESTS ? " fill" : "") + '" style="--k:' + TEST_C + '" href="' + base + '/test">' + H.icon("target", 16) + ' Test ' + s.done + '/' + E.TESTS + '</a></div></div>';
       }).join("");
       shell(top(m.name, "skills", "Back to Practice") +
@@ -221,14 +223,14 @@
           return '<div class="px-test' + (r ? (r.best === 10 ? " perfect" : " done") : "") + '"><span class="tn">' + (r && r.best === 10 ? H.icon("check", 18) : t) + '</span><span><b>Test ' + t + ': ' + esc(T.title) + '</b><small>' + esc(T.instructions) + '</small><small>' + (r ? 'Best ' + r.best + '/10 · last ' + r.last + '/10 · ' + plural(r.tries, "try") : 'Not tried yet') + '</small></span>' +
             '<a class="px-btn' + (r ? "" : " fill") + '" style="--k:' + TEST_C + '" href="#play-' + E.testId(sk, n, t) + '">' + (r ? "Try again" : "Start") + '</a></div>';
         }).join("") + '</div></section>';
-      var prev = n > 1 ? n - 1 : 0, next = n < parts.length ? n + 1 : 0;
+      var ord = orderOf(E, sk), pos = ord.indexOf(n) + 1, prev = pos > 1 ? ord[pos - 2] : 0, next = pos && pos < ord.length ? ord[pos] : 0;
       shell(top(m.name + " · " + L.name, "practice/" + lv + "/" + sk, "Back to " + m.name) +
-        '<section class="px-hero" style="--c:' + m.color + '"><div class="row"><span class="px-ic">' + H.icon(m.icon, 26) + '</span><div style="flex:1;min-width:0"><p style="margin:0">Part ' + n + ' of ' + parts.length + ' · ' + esc(m.name) + ' · ' + L.name + '</p><h2>' + esc(parts[n - 1]) + '</h2></div>' + (s.learn && s.done === E.TESTS ? '<span class="px-chip">' + H.icon("check", 14) + ' Done</span>' : "") + '</div></section>' +
+        '<section class="px-hero" style="--c:' + m.color + '"><div class="row"><span class="px-ic">' + H.icon(m.icon, 26) + '</span><div style="flex:1;min-width:0"><p style="margin:0">Part ' + pos + ' of ' + parts.length + ' · ' + esc(m.name) + ' · ' + L.name + '</p><h2>' + esc(parts[n - 1]) + '</h2></div>' + (s.learn && s.done === E.TESTS ? '<span class="px-chip">' + H.icon("check", 14) + ' Done</span>' : "") + '</div></section>' +
         '<div class="px-tabs" role="tablist" aria-label="Learn or Test">' +
         '<button type="button" role="tab" class="px-tab" data-tab="learn" style="--k:' + LEARN_C + '" aria-selected="' + (tab === "learn") + '"><span class="ti">' + H.icon("book", 22) + '</span><span><b>Learn</b><small>' + (s.learn ? "Finished ✓" : s.learnStep ? "Step " + (s.learnStep + 1) + " of " + steps : "Study the lesson") + '</small></span></button>' +
         '<button type="button" role="tab" class="px-tab" data-tab="test" style="--k:' + TEST_C + '" aria-selected="' + (tab === "test") + '"><span class="ti">' + H.icon("target", 22) + '</span><span><b>Test</b><small>' + s.done + '/' + E.TESTS + ' done' + (s.done ? ' · ' + s.avg + '%' : '') + '</small></span></button></div>' +
         learn + tests +
-        '<div class="px-pn">' + (prev ? '<a href="#practice/' + lv + '/' + sk + '/' + prev + '">‹ Part ' + prev + '</a>' : '<span></span>') + '<a href="#practice/' + lv + '/' + sk + '">All ' + esc(m.name) + ' Parts</a>' + (next ? '<a href="#practice/' + lv + '/' + sk + '/' + next + '">Part ' + next + ' ›</a>' : '<span></span>') + '</div>', false);
+        '<div class="px-pn">' + (prev ? '<a href="#practice/' + lv + '/' + sk + '/' + prev + '">‹ Part ' + (pos - 1) + '</a>' : '<span></span>') + '<a href="#practice/' + lv + '/' + sk + '">All ' + esc(m.name) + ' Parts</a>' + (next ? '<a href="#practice/' + lv + '/' + sk + '/' + next + '">Part ' + (pos + 1) + ' ›</a>' : '<span></span>') + '</div>', false);
       app().querySelectorAll(".px-tab").forEach(function (b) {
         b.addEventListener("click", function () {
           var t = b.dataset.tab;

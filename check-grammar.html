@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Grammar course checker (developer tool, not linked from the site).
+     Serve the repo folder and open this page: it loads every Grammar Part of the Easy, Medium and Hard courses,
+     runs each level's content check (easy/validate.js, medium/validate.js, hard/validate.js) and checks the display order. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grammar course check</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 24px; color: #13232F; background: #FAFAF7; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 24px 0 8px; }
+  .pass { color: #0B7A63; font-weight: 600; } .fail { color: #B3262A; font-weight: 600; }
+  ul { margin: 0; padding-left: 18px; } code { font: 12px ui-monospace, monospace; }
+  table { border-collapse: collapse; margin-top: 6px; } td, th { border: 1px solid #ddd; padding: 3px 8px; text-align: left; vertical-align: top; }
+  .new { background: #FFF3C4; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Grammar course check</h1>
+<p id="sum">Checking…</p>
+<div id="out"></div>
+<script>
+(function () {
+  // The topics added in December 2026: each level, its new Part file numbers, and the topic names in order of difficulty
+  var NEW = {
+    easy: { files: [8, 9, 10, 11, 12], total: 12, learn: [9, 11] },
+    medium: { files: [10, 11, 12, 13, 14], total: 14, learn: [10, 14] },
+    hard: { files: [11, 12, 13, 14, 15], total: 15, learn: [11, 14] }
+  };
+  var LIB = { easy: "EPZ_EASY", medium: "EPZ_MEDIUM", hard: "EPZ_HARD" };
+  var CHECK = { easy: "__check", medium: "__mcheckMore", hard: "__hcheckMore" };
+  var v = "?v=" + Date.now();
+  function load(src) { return new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = src + v; s.onload = ok; s.onerror = function () { bad(new Error("could not load " + src)); }; document.head.appendChild(s); }); }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+
+  (async function () {
+    var out = document.getElementById("out"), all = [], report = {};
+    // index.html keeps a copy of the Medium and Hard orders for the results history (epz-patch:order); it must match the engines
+    var src = (await (await fetch("index.html", { cache: "no-store" })).text()), om = /var COURSE_ORDER = (\{.*?\});\r?\n/.exec(src), indexOrder = om ? Function("return " + om[1])() : null;
+    for (var lv of ["easy", "medium", "hard"]) {
+      var html = "", prob = [];
+      try {
+        await load(lv + "/course.js"); await load(lv + "/validate.js");
+        var E = window[LIB[lv]], S = E.SKILLS.filter(function (s) { return s.k === "grammar"; })[0], N = NEW[lv];
+        var r = await window[CHECK[lv]](E, "grammar", S.parts.length);
+        prob = prob.concat(r.problems);
+        if (lv === "hard") prob = prob.concat(window.__hcheckBanned(E).map(function (x) { return "banned form: " + x; }));
+        // the agreed number of topics, and a display order that shows every file exactly once
+        if (S.parts.length !== N.total) prob.push("grammar has " + S.parts.length + " topics (expected " + N.total + ")");
+        var ord = E.order("grammar"), sorted = ord.slice().sort(function (a, b) { return a - b; });
+        if (sorted.join() !== S.parts.map(function (_, i) { return i + 1; }).join()) prob.push("E.ORDER.grammar must list every Part file once: " + ord.join(", "));
+        if (lv !== "easy" && (!indexOrder || !indexOrder[lv] || String(indexOrder[lv].grammar) !== String(ord))) prob.push("COURSE_ORDER in index.html does not match E.ORDER.grammar in " + lv + "/course.js");
+        // Learn length for the new Parts, inline banned forms that no level teaches before Hard
+        N.files.forEach(function (n) {
+          var p = E.parts["grammar-" + n];
+          if (p.learn.length < N.learn[0] || p.learn.length > N.learn[1]) prob.push("grammar-" + n + ": Learn has " + p.learn.length + " cards (needs " + N.learn[0] + " to " + N.learn[1] + ")");
+          var miss = ["intro", "table", "examples", "passage", "mistakes", "tip", "practice"].filter(function (k) { return !p.learn.some(function (c) { return c.k === k; }); });
+          if (miss.length) prob.push("grammar-" + n + ": Learn has no " + miss.join(", ") + " card");
+          p.learn.filter(function (c) { return c.k === "practice"; }).forEach(function (c) { if (!c.qs || c.qs.length < 4) prob.push("grammar-" + n + ": Learn practice needs 4+ questions"); });
+        });
+        html += "<table><tr><th>Shown as</th><th>File</th><th>Topic</th><th>Learn cards</th><th>Tests (questions)</th></tr>" + ord.map(function (n, i) {
+          var p = E.parts["grammar-" + n], isNew = N.files.indexOf(n) > -1;
+          return "<tr class='" + (isNew ? "new" : "") + "'><td>Part " + (i + 1) + "</td><td>grammar-" + n + "</td><td>" + esc(S.parts[n - 1]) + (isNew ? " (new)" : "") + "</td><td>" + p.learn.length + "</td><td>" + p.tests.map(function (t, ti) { return (ti + 1) + ". " + esc(t.title) + " (" + t.questions.length + ")"; }).join("<br>") + "</td></tr>";
+        }).join("") + "</table>";
+        report[lv] = { topics: S.parts.length, order: ord.map(function (n) { return S.parts[n - 1]; }), newCount: N.files.length, newQuestions: N.files.reduce(function (a, n) { return a + E.parts["grammar-" + n].tests.reduce(function (b, t) { return b + t.questions.length; }, 0); }, 0) };
+      } catch (e) { prob.push("error: " + e.message); }
+      all = all.concat(prob.map(function (p) { return lv + ": " + p; }));
+      report[lv] = Object.assign(report[lv] || {}, { problems: prob });
+      out.insertAdjacentHTML("beforeend", "<h2>" + lv.charAt(0).toUpperCase() + lv.slice(1) + " Grammar " + (prob.length ? "<span class='fail'>" + prob.length + " problem(s)</span>" : "<span class='pass'>no problems</span>") + "</h2>" + (prob.length ? "<ul>" + prob.map(function (p) { return "<li><code>" + esc(p) + "</code></li>"; }).join("") + "</ul>" : "") + html);
+    }
+    document.getElementById("sum").innerHTML = all.length ? "<span class='fail'>" + all.length + " problem(s) found.</span>" : "<span class='pass'>All Grammar topics pass.</span> Easy " + report.easy.topics + ", Medium " + report.medium.topics + ", Hard " + report.hard.topics + " topics; " + (report.easy.newQuestions + report.medium.newQuestions + report.hard.newQuestions) + " questions in the 15 new topics.";
+    window.__result = { problems: all, report: report };
+  })();
+})();
+</script>
+</body>
+</html>
