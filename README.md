@@ -15,12 +15,13 @@ A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
 
 ## Easy Level course (`#easy`)
 
-7 skills, 40 topics, 200 tests, 2,000 questions: one shared curriculum for Grades 9 to 12, with progress kept per grade and class (`state.easy`).
+7 skills, 45 topics, 225 tests, 2,250 questions: one shared curriculum for Grades 9 to 12, with progress kept per grade and class (`state.easy`).
 
 - Code: `easy/course.js` (curriculum, screens, Learn viewer, scoring), loaded only when a student opens the course.
 - Content: `easy/data/<skill>-<n>.js`, one file per Part (a Learn section and exactly 5 tests of 10 questions). Loaded when that Part opens.
-- A skill goes live when its files exist and it is added to `E.READY` in `easy/course.js`. Written so far: Grammar (7), Vocabulary (8), Reading (5), Listening (5), Build Sentences (5), Story Order (5) and Fix the Mistake (5): all 7 skills, 40 topics, 200 tests, 2,000 questions.
+- A skill goes live when its files exist and it is added to `E.READY` in `easy/course.js`. Written so far: Grammar (12), Vocabulary (8), Reading (5), Listening (5), Build Sentences (5), Story Order (5) and Fix the Mistake (5): all 7 skills, 45 topics, 225 tests, 2,250 questions.
 - Check content before merging: see `easy/validate.js`.
+- Grammar at all three levels (Easy 12, Medium 14, Hard 15 topics) covers all 12 tenses and all five conditionals. Topics added later keep new file numbers (saved progress is stored by file number), and `E.ORDER` in each `course.js` sets the order students see; the "Part N" label follows that order. Check all Grammar topics with `check-grammar.html` (serve the folder and open it).
 - Tests are normal EPZ activities (ids `ez-<skill>-<part>-<test>`), so points, streaks, badges and the ranking work as before. Retakes only earn points for answers that beat the best score.
 ## Updates reach every phone
 

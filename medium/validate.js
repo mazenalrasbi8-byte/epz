@@ -52,6 +52,6 @@ window.__mcheckMore = async function (E, skill, nParts) {
     if (counts[4] < Math.max.apply(null, counts.slice(0, 4))) prob.push(id + " T5: should have the most typed questions (" + counts.join("/") + ")");
     p.tests.forEach(function (t, ti) { t.questions.forEach(function (q, qi) { if (q.type === "build" && String(q.answer).indexOf("|") > -1) prob.push(id + " T" + (ti + 1) + " Q" + (qi + 1) + ": a build answer cannot have alternatives"); }); });
   }
-  var tot = E.totals(); if (tot.parts !== 39 || tot.tests !== 195 || tot.questions !== 1950) prob.push("totals are " + JSON.stringify(tot) + " (expected 39 / 195 / 1,950)");
+  var tot = E.totals(); if (tot.parts !== 44 || tot.tests !== 220 || tot.questions !== 2200) prob.push("totals are " + JSON.stringify(tot) + " (expected 44 / 220 / 2,200)");
   return r;
 };

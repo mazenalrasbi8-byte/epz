@@ -52,8 +52,8 @@ window.__hcheckMore = async function (E, skill, nParts) {
     if (counts[4] < Math.max.apply(null, counts.slice(0, 4))) prob.push(id + " T5: should have the most typed questions (" + counts.join("/") + ")");
     p.tests.forEach(function (t, ti) { t.questions.forEach(function (q, qi) { if (q.type === "build" && String(q.answer).indexOf("|") > -1) prob.push(id + " T" + (ti + 1) + " Q" + (qi + 1) + ": a build answer cannot have alternatives"); }); });
   }
-  var tot = E.totals(); if (tot.parts !== 41 || tot.tests !== 205 || tot.questions !== 2050) prob.push("totals are " + JSON.stringify(tot) + " (expected 41 / 205 / 2,050)");
+  var tot = E.totals(); if (tot.parts !== 46 || tot.tests !== 230 || tot.questions !== 2300) prob.push("totals are " + JSON.stringify(tot) + " (expected 46 / 230 / 2,300)");
   return r;
 };
 /* Hard-only: no inversion or mixed conditionals anywhere (simple word check on the text of every card and question). */
-window.__hcheckBanned = function (E) { var bad = /\b(had I known|were I to|should you need|never have I|not only did|if I had .{0,40} I would be\b)/i, out = []; Object.keys(E.parts).forEach(function (id) { var j = JSON.stringify(E.parts[id]); var m = bad.exec(j); if (m) out.push(id + ': ' + m[0]); }); return out; };
+window.__hcheckBanned = function (E) { var bad = /\b(had I known|were I to|should you need|never have I|not only did|if I had .{0,40} I would be\b)/i, mixed = /if I had .{0,40} I would be\b/i, out = []; Object.keys(E.parts).forEach(function (id) { var j = JSON.stringify(E.parts[id]); var m = bad.exec(j); if (m && id === "grammar-14" && mixed.test(m[0])) { var j2 = j.replace(/if I had .{0,40} I would be\b/gi, ""); m = bad.exec(j2); } if (m) out.push(id + ': ' + m[0]); }); return out; };

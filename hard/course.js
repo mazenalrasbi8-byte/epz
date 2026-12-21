@@ -1,4 +1,4 @@
-/* EPZ Hard Level course: 7 skills, 41 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (205 tests, 2,050 questions).
+/* EPZ Hard Level course: 7 skills, 46 Parts. Every Part has one Learn section and exactly 5 tests of 10 questions (230 tests, 2,300 questions).
    One shared curriculum for Grades 9 to 12. Only the progress is separate, kept per grade and class inside the student's saved state (state.hard).
    A copy of the Medium Level engine (medium/course.js) with its own names (EPZ_HARD, #hard, hd- ids), so Easy and Medium are never touched. Tests count as the site's Hard (challenge) level.
    Part content lives in hard/data/<skill>-<n>.js and is loaded only when a student opens that Part. */
@@ -9,7 +9,7 @@
 
   /* ---------------------------------------------------------------- the curriculum (exactly as agreed) */
   E.SKILLS = [
-    { k: "grammar", parts: ["Past Perfect", "Past Perfect Continuous", "Second Conditional", "Third Conditional", "Passive Voice in Different Tenses", "Modal Verbs of Deduction", "Modal Verbs in the Past", "Used to, Would, and Be/Get Used to", "Advanced Gerunds and Infinitives", "Mixed Tenses in Context"] },
+    { k: "grammar", parts: ["Past Perfect", "Past Perfect Continuous", "Second Conditional", "Third Conditional", "Passive Voice in Different Tenses", "Modal Verbs of Deduction", "Modal Verbs in the Past", "Used to, Would, and Be/Get Used to", "Advanced Gerunds and Infinitives", "Mixed Tenses in Context", "Future Continuous", "Future Perfect", "Future Perfect Continuous", "Mixed Conditionals", "Wish and If Only"] },
     { k: "vocabulary", parts: ["Advanced Synonyms", "Word Formation", "Idioms and Expressions", "Advanced Phrasal Verbs", "Collocations", "Prefixes and Suffixes", "Academic Vocabulary", "Words with Multiple Meanings"] },
     { k: "reading", parts: ["Critical Reading", "Author's Purpose and Perspective", "Inference and Interpretation", "Identifying Tone and Attitude", "Argument and Evidence Analysis", "Understanding Implicit Meaning"] },
     { k: "listening", parts: ["Extended Conversations", "Discussions and Debates", "Different English Accents", "Implied Meaning and Speaker Attitude"] },
@@ -20,6 +20,9 @@
   // skills whose Parts are written and shipped (the rest show as "Coming soon", so no number on screen is ever a promise)
   E.READY = { grammar: true, vocabulary: true, reading: true, listening: true, building: true, scramble: true, correction: true };
   E.TESTS = TESTS; E.QS = QS;
+  // the order students see each skill's Parts in (file numbers). New Parts keep new file numbers, so saved progress (stored by file number) never moves; a skill not listed here is shown in file order.
+  E.ORDER = { grammar: [1, 2, 11, 12, 13, 3, 4, 14, 15, 5, 6, 7, 8, 9, 10] };
+  E.order = function (sk) { if (E.ORDER[sk]) return E.ORDER[sk].slice(); var S = E.SKILLS.filter(function (s) { return s.k === sk; })[0]; return S ? S.parts.map(function (_, i) { return i + 1; }) : []; };
 
   /* ---------------------------------------------------------------- question helpers used by the data files (same shapes as the rest of EPZ) */
   var x = function (q, ex) { if (ex) q.explanation = ex; return q; };

@@ -2245,7 +2245,7 @@ body {
 <div id="modal-root"></div>
 <script>
 /* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
-window.EPZ_VERSION = "2026.12.21.01";
+window.EPZ_VERSION = "2026.12.21.02";
 </script>
 <script>
 /* epz-patch:log — activity log for the Teacher panel analytics (see epz-analytics.sql).
@@ -7849,10 +7849,14 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   }
   function hardCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.hard && state.hard.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
-    return `<a class="ez-card-home hd-card" href="#hard"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("medal", 24)}</span><span class="tx"><b>Hard Level course</b><small>7 skills · 41 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
+    return `<a class="ez-card-home hd-card" href="#hard"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("medal", 24)}</span><span class="tx"><b>Hard Level course</b><small>7 skills · 46 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
   }
+  // epz-patch:order — the order students see the Grammar topics in (file numbers), the same as E.ORDER in medium/course.js and hard/course.js
+  // (check-grammar.html checks they match). Test ids keep the file number, so the history shows the topic's place in that order instead.
+  var COURSE_ORDER = { medium: { grammar: [1, 2, 10, 3, 11, 4, 5, 12, 13, 6, 14, 7, 8, 9] }, hard: { grammar: [1, 2, 11, 12, 13, 3, 4, 14, 15, 5, 6, 7, 8, 9, 10] } };
+  var topicNo = (lv, sk, n) => { let o = COURSE_ORDER[lv] && COURSE_ORDER[lv][sk]; return o && o.indexOf(+n) > -1 ? o.indexOf(+n) + 1 : n; };
   // "Hard course · Grammar · Topic 3 · Test 2" for a Hard test in the results history
-  function hardTitle(aid) { let m = /^hd-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Hard course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${m[2]} · Test ${m[3]}` : ""; }
+  function hardTitle(aid) { let m = /^hd-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Hard course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${topicNo("hard", m[1], m[2])} · Test ${m[3]}` : ""; }
   // which course engine a test belongs to (Easy tests keep going to the Easy engine, exactly as before)
   // epz-patch:practice — the Practice pages (practice.js): one shared layout for Easy, Medium and Hard; the engines supply data, Learn and tests
   var practiceReady = null;
@@ -7874,14 +7878,14 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   var courseEng = (a) => a && a.course && a.course.eng === "hard" ? EPZ_HARD : a && a.course && a.course.eng === "medium" ? EPZ_MEDIUM : EPZ_EASY;
   function mediumCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.medium && state.medium.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
-    return `<a class="ez-card-home md-card" href="#medium"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("trophy", 24)}</span><span class="tx"><b>Medium Level course</b><small>7 skills · 39 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
+    return `<a class="ez-card-home md-card" href="#medium"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("trophy", 24)}</span><span class="tx"><b>Medium Level course</b><small>7 skills · 44 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
   }
   // "Medium course · Grammar · Topic 3 · Test 2" for a Medium test in the results history
-  function mediumTitle(aid) { let m = /^md-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Medium course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${m[2]} · Test ${m[3]}` : ""; }
-  // a small card on the Practice tab; the numbers are the agreed curriculum (7 skills, 40 topics, 5 tests each), the progress is this student's
+  function mediumTitle(aid) { let m = /^md-([a-z]+)-(\d+)-(\d)$/.exec(aid || ""); return m ? `Medium course · ${SKILLS2[m[1]]?.name || m[1]} · Topic ${topicNo("medium", m[1], m[2])} · Test ${m[3]}` : ""; }
+  // a small card on the Practice tab; the numbers are the agreed curriculum (7 skills, 45 topics, 5 tests each), the progress is this student's
   function easyCard() {
     let k = me().grade === "guest" ? "guest-" + (me().practice || "9") : (me().grade || "") + "-" + (me().cls || ""), done = Object.values(((state.easy && state.easy.p || {})[k] || { t: {} }).t || {}).filter((r) => r && r.n).length;
-    return `<a class="ez-card-home" href="#easy"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("target", 24)}</span><span class="tx"><b>Easy Level course</b><small>7 skills · 40 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
+    return `<a class="ez-card-home" href="#easy"><span class="skill-ic" style="background:rgb(255 255 255 / .2)">${icon("target", 24)}</span><span class="tx"><b>Easy Level course</b><small>7 skills · 45 topics · Learn and 5 tests in each${done ? ` · ${done} test${done === 1 ? "" : "s"} done` : ""}</small></span><span class="go">Open</span></a>`;
   }
   function route2() {
     cleanup && (cleanup(), cleanup = null), stopSpeaking(), document.querySelectorAll(".confetti").forEach((c2) => c2.remove()), document.body.classList.remove("playing"), app.classList.remove("wide");
