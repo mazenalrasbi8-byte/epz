@@ -2245,7 +2245,7 @@ body {
 <div id="modal-root"></div>
 <script>
 /* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
-window.EPZ_VERSION = "2026.12.22.01";
+window.EPZ_VERSION = "2026.12.22.02";
 </script>
 <script>
 /* epz-patch:log — activity log for the Teacher panel analytics (see epz-analytics.sql).
@@ -6972,10 +6972,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       avatarSvg: (cfg, size) => czSvg(cfg ? czCfg(cfg) : czCfg(state.avatar || DUO_DEF), { size, frame: "bust", still: true }),
       soundOn: () => { try { return JSON.parse(localStorage.getItem("epz-learn-v1") || "{}").sound !== false; } catch { return true; } },
       setSound: (v) => { try { let o = JSON.parse(localStorage.getItem("epz-learn-v1") || "{}"); o.sound = !!v; localStorage.setItem("epz-learn-v1", JSON.stringify(o)); } catch {} },
-      // three-option questions come from the same bank as Quick Play (the student's grade)
-      mcqList: () => { let out = []; for (let a of allActivities()) for (let q of a.questions || []) q && q.type === "mcq" && out.push(q); return out; },
-      /* epz-patch:maps — topic maps: activity titles tell the topic of existing questions; Book mode uses the Book 9A units and lessons */
-      mcqActs: () => allActivities().map((a) => ({ title: a.title || "", grade: a.grade, qs: (a.questions || []).filter((q) => q && q.type === "mcq") })),
+      /* epz-patch:maps — Book mode uses the Book 9A units and lessons */
       book: () => (typeof BOOK !== "undefined" ? BOOK : null),
       /* epz-patch:grvq — Gate Rush asks Grammar and Vocabulary only, at the level chosen on the Practice page: it reads the level course Parts and the Word of the Day words (read only) */
       level: () => state.level, eng: (lv) => lv === "hard" ? hardLoad().then(() => EPZ_HARD) : lv === "medium" ? mediumLoad().then(() => EPZ_MEDIUM) : easyLoad().then(() => EPZ_EASY), words: () => WORDS,
