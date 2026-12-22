@@ -1,4 +1,4 @@
-/* Gate Rush — screens: the level page (29 open levels), game modes, Book lessons, race launcher and results. The weekly race was removed in Dec 2026 (epz-patch:levels). */
+/* Gate Rush — screens: the level page (25 open levels), game modes, Book lessons, race launcher and results. The weekly race was removed in Dec 2026 (epz-patch:levels). */
 (function () {
   var GR = (window.GR = window.GR || {});
   var H = function () { return window.GR_HOST; };
@@ -171,15 +171,14 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
 
   /* =====================================================================  progress on this phone (epz-patch:levels)
      gr-levels-v1 = { v: 1, lv: { <key>: { plays, done, best, bestMs, q, c, w, pts, ms, perfect } }, packs: [ids shown] }
-     <key> is a level id (t01, fort, r01, k1, s1 …), a game mode (m-time-<map>, m-surv-<arena>, m-elim-<round>) or a Book lesson (b-<unit>-<lesson>).
+     <key> is a level id (t01, fort, r01 …), a game mode (m-time-<map>, m-surv-<arena>, m-elim-<round>) or a Book lesson (b-<unit>-<lesson>).
      It starts from the best times already saved in gr-pb-v1 and gr-modes-v1 (those keys are kept as they are). */
   var LKEY = "gr-levels-v1";
   function blankRec() { return { plays: 0, done: 0, best: 0, bestMs: 0, q: 0, c: 0, w: 0, pts: 0, ms: 0, perfect: 0 }; }
   function lstats() {
     try { var o = JSON.parse(localStorage.getItem(LKEY) || "null"); if (o && o.v === 1 && o.lv) { o.packs = o.packs || []; return o; } } catch (e) {}
-    var s = { v: 1, lv: {}, packs: [] }, pb = pbs(), ms = mstats();
+    var s = { v: 1, lv: {}, packs: [] }, pb = pbs();
     Object.keys(pb).forEach(function (id) { if (pb[id] > 0) { var r = blankRec(); r.plays = r.done = 1; r.bestMs = pb[id]; s.lv[id] = r; } });
-    ["kart", "sky"].forEach(function (kind) { var o = ms[kind] || {}; Object.keys(o).forEach(function (k) { var id = k.split(":")[0], x = o[k]; if (!x || !x.ms) return; var r = s.lv[id] || (s.lv[id] = blankRec()); r.plays = Math.max(r.plays, x.played || 1); r.done = Math.max(r.done, 1); if (!r.bestMs || x.ms < r.bestMs) r.bestMs = x.ms; }); });
     saveStats(s); return s;
   }
   function saveStats(s) { try { localStorage.setItem(LKEY, JSON.stringify(s)); } catch (e) {} }
@@ -204,7 +203,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     return { pts: pts, rec: r, newBest: newBest, note: why, repeat: repeat };
   }
   // the four outfit packs are rewards for finishing whole groups of levels (they used to be weekly prizes)
-  var PACK_GOALS = [[1, "every World 1 level", function (L) { return L.world === 1; }], [2, "every World 2 level", function (L) { return L.world === 2; }], [3, "every Challenge Park level", function (L) { return L.world === 3; }], [4, "all " + 29 + " levels", function () { return true; }]];
+  var PACK_GOALS = [[1, "every World 1 level", function (L) { return L.world === 1; }], [2, "every World 2 level", function (L) { return L.world === 2; }], [3, "every Challenge Park level", function (L) { return L.world === 3; }], [4, "all 25 levels", function () { return true; }]];
   function packCheck(quiet) {
     var s = lstats(), h = H(), all = LEVELS(), won = [];
     PACK_GOALS.forEach(function (g) {
@@ -342,9 +341,6 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function ptsHtml(pay) { return '<div class="grx-rank">' + esc(pay.note) + '</div>'; }
   function leave() { exitStage(); }   /* back to the mode's own screen */
   function relaunch(fn) { disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing"); fn(); }
-  // ---- kart tracks (stage 4) and sky courses (stage 5) are levels 26–29; their maps are in maps-kart.js and maps-sky.js
-  var KTRACKS = [["k1", "🏎️", "Sunny Circuit", "Kart · S-bends, a cone slalom and a jump over the river.", "#F2B632"], ["k2", "🏜️", "Canyon Rally", "Kart · A narrow canyon road, two jumps and boulders.", "#E76F51"]];
-  var SCOURSES = [["s1", "🪂", "Cloud Hop", "Glider · Rock spires, a window and fans.", "#5EB8FF"], ["s2", "⛰️", "Storm Peaks", "Glider · A crosswind, a high wall and hammers.", "#7C5CFA"]];
   function startTimeAttack(id, easy) {
     var g = ghostOf(id, easy), key = "m-time-" + id;
     var opt = { map: id, topic: TOPIC[id] || null, easy: easy, match: "time", key: key, rules: { record: true, ghost: g ? { step: g.step || 0.1, frames: g.frames } : null, splits: g ? g.splits : null } };
@@ -425,16 +421,15 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     ui.startRace(opt);
   }
 
-  /* =====================================================================  the 29 levels (epz-patch:levels)
-     One numbered list, all open from the start: World 1 (t01–t10), World 2 (t11–t20), Challenge Park (Gate Fort + r01–r04), Karts, Sky.
+  /* =====================================================================  the 25 levels (epz-patch:levels)
+     One numbered list, all open from the start: World 1 (t01–t10), World 2 (t11–t20), Challenge Park (Gate Fort + r01–r04). The kart and glider levels were removed in Dec 2026.
      Each level keeps its own map and, for the topic maps, its grammar focus.
      Course difficulty was measured in Dec 2026: a test runner ran each map, scoring ½ per obstacle hit, 4 per fall and 3 per stall
-     (Easy under 9, Medium 9–16, Hard over 16). Challenge Park keeps the labels it was built for; kart and sky tracks were rated by play. */
+     (Easy under 9, Medium 9–16, Hard over 16). Challenge Park keeps the labels it was built for. */
   var DIFF = { t01: "Easy", t02: "Easy", t03: "Easy", t04: "Medium", t05: "Medium", t06: "Easy", t07: "Medium", t08: "Easy", t09: "Hard", t10: "Medium",
     t11: "Hard", t12: "Medium", t13: "Medium", t14: "Medium", t15: "Easy", t16: "Medium", t17: "Medium", t18: "Easy", t19: "Easy", t20: "Easy",
-    fort: "Hard", r01: "Easy", r02: "Medium", r03: "Hard", r04: "Special", k1: "Easy", k2: "Medium", s1: "Easy", s2: "Medium" };
-  var GROUPS = [[1, "World 1 · Tenses", "Ten maps, one for each tense."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."], [3, "Challenge Park", "Gate Fort and four challenge maps with special events."],
-    [4, "Karts", "Drive a go-kart and pick the right answer lane."], [5, "Sky", "Fly a glider through the right answer ring."]];
+    fort: "Hard", r01: "Easy", r02: "Medium", r03: "Hard", r04: "Special" };
+  var GROUPS = [[1, "World 1 · Tenses", "Ten maps, one for each tense."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."], [3, "Challenge Park", "Gate Fort and four challenge maps with special events."]];
   var LVL = null;
   function LEVELS() {
     if (LVL) return LVL;
@@ -442,8 +437,6 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     MAPS.forEach(function (m) { if (m[0] !== "lab") add(m[0], m[1], m[3], m[2], m[4], worldOf(m[0]), "run"); });
     add("fort", "🏰", GR.maps.fort ? GR.maps.fort.name : "Gate Fort", "Mixed grammar", "#E5484D", 3, "run");
     RMAPS.forEach(function (m) { add(m[0], m[1], m[3], "Mixed grammar", m[4], 3, "run"); });
-    KTRACKS.forEach(function (m) { add(m[0], m[1], m[2], m[3], m[4], 4, "kart"); });
-    SCOURSES.forEach(function (m) { add(m[0], m[1], m[2], m[3], m[4], 5, "sky"); });
     return LVL = out;
   }
   function levelOf(id) { return LEVELS().filter(function (L) { return L.id === id; })[0]; }
@@ -456,9 +449,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   // a small drawn preview of each course in its own colours (no image files): platforms and a gate, a road, or clouds and rings
   function tileSvg(L) {
     var seed = L.n * 9301 + 49297, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }, g = "";
-    if (L.kind === "kart") g = '<path d="M-4 52 C 22 52, 20 24, 44 24 S 70 8, 92 8" fill="none" stroke="#2A2F36" stroke-width="13"/><path d="M-4 52 C 22 52, 20 24, 44 24 S 70 8, 92 8" fill="none" stroke="#fff" stroke-width="1.6" stroke-dasharray="4 4"/>';
-    else if (L.kind === "sky") { for (var i = 0; i < 3; i++) g += '<ellipse cx="' + (10 + i * 30 + rnd() * 8) + '" cy="' + (16 + rnd() * 30) + '" rx="11" ry="5" fill="#fff" opacity=".85"/>'; g += '<circle cx="62" cy="30" r="11" fill="none" stroke="#F2B632" stroke-width="3.5"/><path d="M20 44 l14 -4 l-6 6 z" fill="#17224D"/>'; }
-    else { var x = 0; while (x < 86) { var w = 10 + rnd() * 14, h = 8 + rnd() * 22; g += '<rect x="' + x.toFixed(1) + '" y="' + (64 - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="#17224D" opacity="' + (0.25 + rnd() * 0.3).toFixed(2) + '"/>'; x += w + 3 + rnd() * 6; }
+    { var x = 0; while (x < 86) { var w = 10 + rnd() * 14, h = 8 + rnd() * 22; g += '<rect x="' + x.toFixed(1) + '" y="' + (64 - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="#17224D" opacity="' + (0.25 + rnd() * 0.3).toFixed(2) + '"/>'; x += w + 3 + rnd() * 6; }
       g += '<path d="M58 40 v-16 a8 8 0 0 1 16 0 v16" fill="none" stroke="#fff" stroke-width="3"/><path d="M80 18 v-12 l8 3 l-8 3" fill="#F2B632" stroke="#17224D" stroke-width="1"/>'; }
     return '<svg viewBox="0 0 88 64" aria-hidden="true" preserveAspectRatio="xMidYMid slice">' + g + '</svg>';
   }
@@ -515,7 +506,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : /^k[0-9]$/.test(id) ? js("maps-kart.js") : /^s[0-9]$/.test(id) ? js("maps-sky.js") : /^r[0-9][0-9]$/.test(id) ? js("maps-race.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js")  : /^r[0-9][0-9]$/.test(id) ? js("maps-race.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* =====================================================================  race launcher + results */
