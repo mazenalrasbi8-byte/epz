@@ -234,10 +234,12 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     ["t11", "🌉", "Subject–Verb Agreement", "Twin Bridges Keep", "#3E5BA9"], ["t12", "🏪", "Articles", "Royal Market Square", "#E8590C"], ["t13", "🏰", "Prepositions", "In-On-Under Fortress", "#2A9D8F"],
     ["t14", "🪞", "Pronouns", "Hall of Mirrors", "#8B5CF6"], ["t15", "🎨", "Adjectives & Adverbs", "Painters' Workshop Tower", "#E5484D"], ["t16", "🗼", "Comparatives & Superlatives", "Tallest Tower Climb", "#C9A227"],
     ["t17", "🛡️", "Modal Verbs", "Knight Training Yard", "#B3262A"], ["t18", "🏭", "Passive Voice", "Royal Factory", "#5B6670"], ["t19", "🏜️", "Reported Speech", "Echo Canyon Castle", "#C0643A"], ["t20", "🎪", "Gerunds & Infinitives", "Royal Games Festival", "#2A9D8F"]];
+  // epz-patch:obstacles — the Obstacle Lab test course shows only when the page address contains "grlab"
+  try { if (/grlab/.test(location.search + location.hash)) MAPS.push(["lab", "🧪", "Test course", "Obstacle Lab", "#27C3C3"]); } catch (e) {}
   var WORLDS = [[1, "World 1 · Tenses", "Ten maps for the English tenses."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."]];
   function worldOf(id) { return +String(id).slice(1) > 10 ? 2 : 1; }
   var TOPIC = { t01: "present-simple", t02: "present-continuous", t03: "past-simple", t04: "past-continuous", t05: "present-perfect", t06: "past-perfect", t07: "future-simple", t08: "future-forms", t09: "present-perfect-continuous", t10: "mixed-tenses",
-    t11: "subject-verb-agreement", t12: "articles", t13: "prepositions", t14: "pronouns", t15: "adjectives-adverbs", t16: "comparatives-superlatives", t17: "modal-verbs", t18: "passive-voice", t19: "reported-speech", t20: "gerunds-infinitives" };
+    t11: "subject-verb-agreement", t12: "articles", t13: "prepositions", t14: "pronouns", t15: "adjectives-adverbs", t16: "comparatives-superlatives", t17: "modal-verbs", t18: "passive-voice", t19: "reported-speech", t20: "gerunds-infinitives", lab: "mixed-tenses" };
   function pref() { try { return JSON.parse(localStorage.getItem("gr-maps-pref") || "{}"); } catch (e) { return {}; } }
   function setPref(k, v) { try { var p = pref(); p[k] = v; localStorage.setItem("gr-maps-pref", JSON.stringify(p)); } catch (e) {} }
   function pbs() { try { return JSON.parse(localStorage.getItem("gr-pb-v1") || "{}"); } catch (e) { return {}; } }
@@ -288,7 +290,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* ---------- shared states ---------- */

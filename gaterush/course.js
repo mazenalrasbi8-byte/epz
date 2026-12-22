@@ -205,6 +205,74 @@
       for (var r = 0; r < rows; r++) xs.forEach(function (x, c) { B.tiles({ x: x, y: C.y, f: C.f + td / 2 + r * step, w: tw, d: td, th: .6, color: P.tile[(r + c) % 2], period: 4, on: 2.9 + (E > 1 ? .3 : 0), phase: (r * 1.1 + c * 2) % 4, flip: true, side: c ? 1 : -1 }); });
       C.f += rows * step - 1.3 * GP; C.gap(d.last || 1.8);
     };
+    /* ---------------- stage 2 obstacles (epz-patch:obstacles) ---------------- */
+    // wrecking balls swinging along the course: run through while the ball is high. d.pair puts two side by side, out of step
+    C.wrecks = function (n, d) {
+      d = d || {}; var f0 = floor(16 * n + 8, d);
+      for (var i = 0; i < n; i++) {
+        var f = f0 + 10 + i * 16, sp = (d.speed || 1.5) * SP;
+        if (d.pair) [-2.6, 2.6].forEach(function (x, k) { B.wreck({ x: x, y: C.y, f: f, piv: 7.2, len: 5.6, r: 1.15, amp: .95, speed: sp, phase: i * 1.7 + k * Math.PI }); });
+        else B.wreck({ x: 0, y: C.y, f: f, piv: 7.2, len: 5.6, r: 1.6, amp: .95, speed: sp, phase: i * 1.7 });
+      }
+      coinRow(f0 + 4, f0 + 16 * n + 4, n + 3, 0);
+    };
+    // crushers: presses that shake, then slam onto the floor; rows of two take turns, so one side is always safe
+    C.crushers = function (n, d) {
+      d = d || {}; var f0 = floor(9 * n + 8, d), per = (d.period || 3.2) * E;
+      for (var i = 0; i < n; i++) [-2.5, 2.5].forEach(function (x, k) { B.crusher({ x: x, f: f0 + 8 + i * 9, y: C.y, w: 4.8, d: 4, h: 4.2, period: per, phase: (i * .8 + k * per / 2) % per, color: d.press }); });
+      coinRow(f0 + 4, f0 + 9 * n + 4, n + 2, 0);
+    };
+    // a bridge over a drop whose planks fall one after another once you step on it
+    C.collapse = function (len, d) {
+      d = d || {}; C.gap(1.2); var seg = 2.4, n = Math.max(4, Math.round(len / seg));
+      B.collapse({ x: 0, y: C.y, f0: C.f, n: n, w: (d.w || 5) * E, seg: seg, delay: (d.delay || .3) * E, color: P.plat, color2: P.plat2 });
+      coinRow(C.f + 2, C.f + n * seg - 2, Math.round(n / 2), 0); C.f += n * seg; C.gap(1.2);
+    };
+    // a big wheel: step onto a platform on the near side as it rises, ride over the top, step off onto the high ledge
+    C.wheel = function (d) {
+      d = d || {}; var R = d.R || 4.5, pd = 3 * E, pw = 4 * E, fc = C.f + 1.5 * GP + R + pd / 2, yc = C.y + 1;
+      B.wheel({ x: 0, f: fc, yc: yc, R: R, n: d.n || 4, w: (d.speed || .55) * SP, pw: pw, pd: pd, color: P.plat, color2: P.plat2 });
+      var ly = yc + R + .9, lf = fc + 2.4;   // the ledge sits above the platforms' path, so they pass under it
+      B.slab(-3, 3, lf, fc + R + 3, ly, .6, P.deck); B.deco(-3, 3, lf, fc + R + 3, ly - .6, ly - .58, P.under);
+      B.coin(0, yc + 1.2, fc - R); B.coin(0, yc + R + 1.4, fc); coinRow(lf + 1, fc + R + 2, 2, 0, ly);
+      C.f = fc + R + 3; C.y = ly;
+    };
+    // spinning logs across a drop: each one rolls you back toward the start, so hop quickly from log to log
+    C.rollers = function (n, d) {
+      d = d || {}; C.gap(1); var r = 1.4, gp = 2 * GP, hw = r * .8;   // gaps too wide to walk across: jump at the front edge of each log
+      for (var i = 0; i < n; i++) { var f = C.f + hw; B.roller({ x: 0, y: C.y, f: f, len: 8 * E, r: r, v: (d.v || 3) * SP, axis: "x", color: i % 2 ? P.plat2 : P.plat }); B.coin(0, C.y + 1.3, f); C.f += hw * 2 + (i < n - 1 ? gp : 0); }
+      C.gap(1.4);
+    };
+    // one long log along the course over a drop: it keeps turning and pushes you off sideways
+    C.logrun = function (len, d) {
+      d = d || {}; C.gap(1); var r = 1.15 * E;
+      B.roller({ x: 0, y: C.y, f: C.f + len / 2, len: len, r: r, v: (d.v || 2.2) * SP * (d.left ? -1 : 1), axis: "z", color: P.plat2 });
+      coinRow(C.f + 2, C.f + len - 2, Math.round(len / 5), 0); C.f += len; C.gap(1.2);
+    };
+    // timed lasers across the floor: tall ones you wait for, low ones (d.low = indexes) you jump over
+    C.lasers = function (n, d) {
+      d = d || {}; var f0 = floor(10 * n + 8, d), low = d.low || [];
+      for (var i = 0; i < n; i++) {
+        var isLow = low.indexOf(i) > -1, per = (isLow ? 2.4 : 3.4) * E;
+        B.laser({ f: f0 + 8 + i * 10, y: C.y, y0: isLow ? .25 : .2, y1: isLow ? .7 : 2.6, period: per, on: isLow ? 1.5 : 1.6 / E, phase: i * 1.1 });
+      }
+      coinRow(f0 + 4, f0 + 10 * n + 4, n + 2, 0);
+    };
+    // bounce pads over a drop: each landing throws you to the next; hold jump on the last one to reach the high floor
+    C.bounces = function (n, d) {
+      d = d || {}; C.gap(1.5 * GP); var pw = 4.4 * E, pd = 5 * E, gp = 7.1 - pd, top = C.y - 1;   // a bounce carries you about 6.7 units (7.5 holding jump), so pads start 7.1 apart; Easy makes pads deeper and gaps shorter
+      for (var i = 0; i < n; i++) { B.bounce({ x0: -pw / 2, x1: pw / 2, f0: C.f, f1: C.f + pd, top: top }); B.coin(0, top + 3, C.f + pd / 2); C.f += pd + (i < n - 1 ? gp : 0); }
+      C.gap(1.2 * GP); C.y += d.up || 0;
+    };
+    // a fan in the floor that blows you up to a higher floor (the next step starts on it)
+    C.updraft = function (dy, d) {
+      d = d || {}; var f0 = C.deck(6), hd = 2.4, fcen = C.f + hd, top = C.y + dy + 1.2;
+      B.block(-5, -2.6, C.f, C.f + hd * 2, C.y - 3, C.y, P.deck); B.block(2.6, 5, C.f, C.f + hd * 2, C.y - 3, C.y, P.deck);   // floor beside the fan
+      B.block(-5.6, -5, C.f, C.f + hd * 2, C.y, C.y + 1.15, P.rail); B.block(5, 5.6, C.f, C.f + hd * 2, C.y, C.y + 1.15, P.rail);
+      B.updraft({ x: 0, f: fcen, y: C.y, hw: 2.6, hd: hd, top: top, fy: 52, vmax: 9 });
+      B.coinLine(0, C.y + 1.5, fcen, 0, C.y + dy, fcen, 3);
+      C.f += hd * 2; C.y += dy;
+    };
     return C;
   };
 })();

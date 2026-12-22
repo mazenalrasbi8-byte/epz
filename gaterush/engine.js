@@ -313,6 +313,130 @@
         var blades = new T.Group(); fan.add(blades); [0, 1].forEach(function (k) { var b = dynBox(.12, 2.4, .4, d.color || "#D9DDE2"); scene.remove(b); b.rotation.x = k * Math.PI / 2; blades.add(b); });
         updaters.push(function (dt) { var live = !d.on || d.on(simT); blades.rotation.x += dt * (live ? 18 : 2); });
       },
+      // ---- epz-patch:obstacles (stage 2) -----------------------------------------------------------------
+      // wrecking ball: a heavy ball on a chain swinging ALONG the course; it is low (and dangerous) only at the bottom of its swing
+      wreck: function (d) {   // d: { x, y, f, piv, len, r, amp, speed, phase, color }
+        var g = new T.Group(); g.position.set(d.x, d.y + d.piv, -d.f); scene.add(g);
+        var n = Math.max(3, Math.round(d.len / 0.8));
+        for (var i = 0; i < n; i++) { var lk = dynBox(0.22, d.len / n * 0.8, 0.22, "#3B4252"); scene.remove(lk); lk.position.y = -(i + 0.5) * d.len / n; g.add(lk); }
+        var ball = new T.Mesh(new T.DodecahedronGeometry(d.r, 0), new T.MeshLambertMaterial({ color: d.color || "#2A2F36", flatShading: true })); geos.push(ball.geometry); mats["wr" + Math.random()] = ball.material; ball.castShadow = true; ball.position.y = -d.len; g.add(ball);
+        var band = dynBox(d.r * 2.05, 0.32, d.r * 2.05, "#F2B632"); scene.remove(band); band.position.y = -d.len; g.add(band);
+        decoBatch.box(d.x, d.y + d.piv + 0.4, -d.f, 0.9, 0.8, 0.9, "#2A2540"); decoBatch.box(d.x, d.y + d.piv + 0.9, -d.f, 11.4, 0.5, 0.6, "#2A2540");
+        decoBatch.box(-5.4, d.y + d.piv / 2 + 0.4, -d.f, 0.6, d.piv + 0.8, 0.6, "#2A2540"); decoBatch.box(5.4, d.y + d.piv / 2 + 0.4, -d.f, 0.6, d.piv + 0.8, 0.6, "#2A2540");
+        var b = { y: 0, z: 0, dir: 1 };
+        updaters.push(function () { var ph = simT * d.speed + d.phase, a = d.amp * Math.sin(ph); g.rotation.x = -a; b.y = d.y + d.piv - d.len * Math.cos(a); b.z = -d.f + d.len * Math.sin(a); b.dir = Math.cos(ph) * d.amp >= 0 ? 1 : -1; });
+        hazards.push(function (p, out) {
+          var ex = p.x - d.x, ez = p.z - b.z, ey = clamp(b.y, p.y - PH, p.y + PH) - b.y; if (Math.sqrt(ex * ex + ey * ey + ez * ez) > d.r + PR) return false;
+          out.x = ex * 0.25; out.z = b.dir; out.f = 14; return true;   // knocked the way the ball is swinging
+        });
+      },
+      // crusher: a heavy press over the floor: it waits up high, shakes (and its shadow turns red), slams down, rests, and rises again
+      crusher: function (d) {   // d: { x, f, y, w, d, h, period, phase, color }
+        var per = d.period, top = d.y + d.h, head = new T.Group(); scene.add(head);
+        var hb = dynBox(d.w, 1.2, d.d, d.color || "#5B6670"); scene.remove(hb); hb.position.y = 0.6; head.add(hb);
+        var st = dynBox(d.w + 0.06, 0.26, d.d + 0.06, "#F2B632"); scene.remove(st); st.position.y = 0.3; head.add(st);
+        var rod = dynBox(0.7, 30, 0.7, "#2A2F36"); scene.remove(rod); rod.position.y = 1.2 + 15; head.add(rod);
+        var shm = new T.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthWrite: false }); mats["crs" + Math.random()] = shm;
+        var shadow = new T.Mesh(boxGeo(d.w, 0.04, d.d), shm); shadow.position.set(d.x, d.y + 0.04, -d.f); scene.add(shadow);
+        decoBatch.box(d.x, top + 2.6, -d.f, d.w + 0.8, 0.8, d.d + 0.8, "#2A2540");
+        var c = { yb: top, live: false };
+        updaters.push(function () {
+          var t = (simT + d.phase) % per, U = per - 1.6, yb;
+          if (t < U) { yb = top; c.live = false; shm.opacity = 0; head.position.x = d.x; }
+          else if (t < U + 0.6) { yb = top; c.live = false; shm.opacity = 0.25 + 0.25 * Math.sin(t * 40); head.position.x = d.x + Math.sin(simT * 70) * 0.06; }   // warning
+          else if (t < U + 0.75) { yb = top - (top - d.y) * (t - U - 0.6) / 0.15; c.live = true; shm.opacity = 0.5; }   // slam
+          else if (t < U + 1.2) { yb = d.y; c.live = true; shm.opacity = 0.3; if (S && !c.thud) { c.thud = true; if (Math.abs(S.z + d.f) < 18) burst(d.x, d.y + 0.2, -d.f, 8, ["#D9DDE2", "#FFFFFF"], 3, 0.2, 0.5, 2); } }
+          else { yb = d.y + (top - d.y) * (t - U - 1.2) / 0.4; c.live = false; shm.opacity = 0; c.thud = false; }
+          c.yb = yb; head.position.set(head.position.x, yb, -d.f);
+        });
+        hazards.push(function (p, out) {
+          if (!c.live || p.x + PR < d.x - d.w / 2 || p.x - PR > d.x + d.w / 2 || p.z + PR < -d.f - d.d / 2 || p.z - PR > -d.f + d.d / 2) return false;
+          if (p.y + PH < c.yb || p.y - PH > c.yb + 1.2) return false;
+          out.x = d.x ? -Math.sign(d.x) : (p.x >= d.x ? 1 : -1); out.z = 0.35; out.f = 9; return true;   // thrown toward the middle of the course, never over the rail
+        });
+      },
+      // collapsing bridge: once you step on it, the planks drop one after another from the start: keep running
+      collapse: function (d) {   // d: { x, y, f0, n, w, seg, delay, color, color2 }
+        var pl = [], st = { on: false, t: 0 };
+        for (var i = 0; i < d.n; i++) {
+          var fc = d.f0 + (i + 0.5) * d.seg, m = dynBox(d.w, 0.5, d.seg - 0.1, i % 2 ? (d.color2 || "#CFA96B") : (d.color || "#E8C98F"));
+          var s = mkSolid(d.x - d.w / 2, d.x + d.w / 2, d.y - 0.5, d.y, -fc - d.seg / 2, -fc + d.seg / 2, { mesh: m, kind: "plank" }); m.position.set(d.x, d.y - 0.25, -fc); gridAdd(s); solids.push(s); pl.push({ s: s, m: m, fc: fc });
+        }
+        function reset() { st.on = false; pl.forEach(function (q) { q.s.on = true; q.m.visible = true; q.m.rotation.set(0, 0, 0); q.m.position.set(d.x, d.y - 0.25, -q.fc); }); }
+        updaters.push(function (dt) {
+          if (!st.on) { if (S && S.gs && pl.some(function (q) { return S.gs === q.s; })) { st.on = true; st.t = 0; } return; }
+          st.t += dt;
+          pl.forEach(function (q, i) {
+            var lt = st.t - i * d.delay;
+            if (lt < 0) return;
+            if (lt < 0.5) { q.m.position.x = d.x + (Math.random() - 0.5) * 0.08; q.m.rotation.z = Math.sin(lt * 50) * 0.02; return; }
+            q.s.on = false; var ft = lt - 0.5; q.m.position.y = d.y - 0.25 - 15 * ft * ft; q.m.rotation.x = ft * (i % 2 ? 0.9 : -0.9); q.m.visible = ft < 2.2;
+          });
+          if (st.t > d.n * d.delay + 3.5) reset();
+        });
+      },
+      // big wheel: level platforms going round a wheel that turns along the course; ride one up and step off at the top
+      wheel: function (d) {   // d: { x, f, yc, R, n, w (rad/s), pw, pd, color, color2 }
+        var g = new T.Group(); g.position.set(d.x, d.yc, -d.f); scene.add(g);
+        var hub = dynBox(1.6, 1.6, 1.6, "#2A2F36"); scene.remove(hub); g.add(hub);
+        // spokes on both sides of the platforms (never through them), an axle, and a stand on each side
+        [-1, 1].forEach(function (sd) { for (var k = 0; k < d.n; k++) { var sp = dynBox(0.3, d.R * 2, 0.3, d.spoke || "#9AA4AE"); scene.remove(sp); sp.position.x = sd * (d.pw / 2 + 0.35); sp.rotation.x = k * Math.PI / d.n; g.add(sp); } });
+        hub.scale.set((d.pw + 1.2) / 1.6, 0.5, 0.5);
+        [-1, 1].forEach(function (sd) { decoBatch.box(d.x + sd * (d.pw / 2 + 0.9), d.yc - (d.R + 6) / 2, -d.f, 0.6, d.R + 6, 0.8, "#2A2540"); });
+        updaters.push(function () { g.rotation.x = -(simT * d.w); });
+        for (var i = 0; i < d.n; i++) (function (ph) {
+          B.mover({ x: d.x, y: d.yc, f: d.f, w: d.pw, d: d.pd, th: 0.6, color: ph % 2 ? (d.color2 || "#FFB454") : (d.color || "#27C3C3"),
+            fn: function (t) { var a = t * d.w + ph; return [d.x, d.f - d.R * Math.sin(a), d.yc - d.R * Math.cos(a)]; } });
+        })(i * Math.PI * 2 / d.n);
+      },
+      // spinning log: a round log that turns all the time; its top carries you (back toward the start when it lies across the course,
+      // sideways off the edge when it lies along it)
+      roller: function (d) {   // d: { x, y (top), f, len, r, v, axis: "x" (across) | "z" (along), color }
+        var across = d.axis !== "z", cg = new T.CylinderGeometry(d.r, d.r, d.len, 12), g = new T.Group(); geos.push(cg);
+        var cyl = new T.Mesh(cg, new T.MeshLambertMaterial({ color: d.color || "#B07A45", flatShading: true })); mats["rl" + Math.random()] = cyl.material; cyl.castShadow = true; cyl.receiveShadow = true; g.add(cyl);
+        for (var k = 0; k < 4; k++) { var sb = dynBox(0.3, d.len + 0.04, 0.3, "#F2B632"); scene.remove(sb); var a = k * Math.PI / 2; sb.position.set(Math.cos(a) * (d.r - 0.1), 0, Math.sin(a) * (d.r - 0.1)); g.add(sb); }
+        var holder = new T.Group(); holder.add(g); holder.position.set(d.x, d.y - d.r, -d.f); scene.add(holder);
+        if (across) holder.rotation.z = Math.PI / 2; else holder.rotation.x = Math.PI / 2;
+        var hw = d.r * 0.8, s = across ? mkSolid(d.x - d.len / 2, d.x + d.len / 2, d.y - d.r * 2, d.y, -d.f - hw, -d.f + hw) : mkSolid(d.x - hw, d.x + hw, d.y - d.r * 2, d.y, -d.f - d.len / 2, -d.f + d.len / 2);
+        s.belt = across ? [0, d.v] : [d.v, 0]; solids.push(s); gridAdd(s);
+        var w = d.v / d.r; updaters.push(function () { g.rotation.y += lastDt * w * (across ? -1 : 1); });
+        return s;
+      },
+      // timed laser: a beam across the floor that blinks as a warning, then switches on; touching it bounces you back (no stun, no penalty)
+      laser: function (d) {   // d: { f, y, y0, y1, period, on, phase, color }
+        var y0 = d.y + d.y0, y1 = d.y + d.y1, bm = new T.MeshBasicMaterial({ color: d.color || "#FF3B5C", transparent: true, opacity: 0.85 }); mats["lz" + Math.random()] = bm;
+        var beams = [], nb = Math.max(1, Math.round((d.y1 - d.y0) / 0.45));
+        for (var i = 0; i < nb; i++) { var m = new T.Mesh(boxGeo(10, 0.1, 0.1), bm); m.position.set(0, y0 + (nb === 1 ? (y1 - y0) / 2 : i * (y1 - y0) / (nb - 1)), -d.f); scene.add(m); beams.push(m); }
+        [-1, 1].forEach(function (sd) { decoBatch.box(sd * 5.3, d.y + (d.y1 + 0.4) / 2, -d.f, 0.6, d.y1 + 0.4, 0.6, "#2A2F36"); decoBatch.box(sd * 5.05, y0 + (y1 - y0) / 2, -d.f, 0.12, y1 - y0 + 0.2, 0.3, "#FF8FA3", 0); });
+        var L = { on: false };
+        updaters.push(function () {
+          var t = (simT + d.phase) % d.period, warn = t > d.period - 0.6; L.on = t < d.on;
+          var vis = L.on || (warn && Math.floor(t * 10) % 2 === 0); bm.opacity = L.on ? 0.85 : 0.3;
+          beams.forEach(function (m) { m.visible = vis; m.scale.y = m.scale.z = L.on ? 1 + Math.sin(simT * 30) * 0.15 : 0.6; });
+        });
+        hazards.push(function (p, out) {
+          if (!L.on || Math.abs(p.z + d.f) > PR + 0.1 || p.y + PH < y0 - 0.05 || p.y - PH > y1 + 0.05) return false;
+          out.x = 0; out.z = 1; out.back = true; return true;
+        });
+      },
+      // bounce floor: a springy floor that throws you up every time you land on it (higher if you hold jump)
+      bounce: function (d) {   // d: { x0, x1, f0, f1, top, color }
+        var s = B.block(d.x0, d.x1, d.f0, d.f1, d.top - 0.6, d.top, d.color || "#FF6FB5"); s.bounce = true;
+        for (var f = d.f0 + 0.6; f < d.f1 - 0.4; f += 1.2) B.deco(d.x0 + 0.3, d.x1 - 0.3, f, f + 0.4, d.top, d.top + 0.03, "#FFFFFF");
+        return s;
+      },
+      // updraft: a fan in the floor blowing straight up; stand over it to float up to a higher floor
+      updraft: function (d) {   // d: { x, f, y, hw, hd, top, fy, vmax }
+        zones.push({ x0: d.x - d.hw, x1: d.x + d.hw, z0: -d.f - d.hd, z1: -d.f + d.hd, y0: d.y - 1, y1: d.top, fx: 0, fz: 0, fy: d.fy || 52, vmax: d.vmax || 9 });
+        B.block(d.x - d.hw, d.x + d.hw, d.f - d.hd, d.f + d.hd, d.y - 0.6, d.y, "#2A2F36");
+        for (var k = -2; k <= 2; k++) B.deco(d.x - d.hw + 0.2, d.x + d.hw - 0.2, d.f + k * d.hd / 2.6 - 0.1, d.f + k * d.hd / 2.6 + 0.1, d.y, d.y + 0.04, "#9AA4AE");
+        var blades = new T.Group(); blades.position.set(d.x, d.y - 0.3, -d.f); scene.add(blades);
+        [0, 1].forEach(function (k) { var bl = dynBox(d.hw * 1.8, 0.1, 0.4, "#D9DDE2"); scene.remove(bl); bl.rotation.y = k * Math.PI / 2; blades.add(bl); });
+        var acc = 0; updaters.push(function (dt) {
+          blades.rotation.y += dt * 16; acc += dt;
+          if (acc > 0.12 && S && Math.abs(S.z + d.f) < 40) { acc = 0; spawn(d.x + (Math.random() - 0.5) * d.hw * 1.6, d.y + 0.2, -d.f + (Math.random() - 0.5) * d.hd * 1.6, 0, 7 + Math.random() * 3, 0, 0.12, "#FFFFFF", (d.top - d.y) / 8, 0); }
+        });
+      },
       coin: function (x, y, f) { coins.push({ x: x, y: y, z: -f, got: false }); },
       coinLine: function (x0, y0, f0, x1, y1, f1, n) { for (var i = 0; i < n; i++) { var t = n === 1 ? 0 : i / (n - 1); B.coin(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, f0 + (f1 - f0) * t); } },
       checkpoint: function (f, x, y) { checkpoints.push({ f: f, x: x || 0, y: y, z: -f }); },
@@ -589,6 +713,7 @@
           else { p.y = s.miny - PH; if (p.vy > 0) p.vy = 0; }
         } else {
           var feet = p.y - PH;
+          if (!s.door && s.maxy - feet < 0.02) continue;   // the floor we stand on (feet a hair inside it) is never a wall: a hit that launches you up must not push you out sideways
           if (!s.door && s.maxy - feet <= STEP && s.maxy - feet > 0 && p.vy <= 0.5) { p.y = s.maxy + PH; p.grounded = true; p.gs = s; continue; }
           if (axis === 0) { if (p.x < s.cx) p.x = s.minx - PR; else p.x = s.maxx + PR; if (p.vx * (p.x - s.cx) > 0) p.vx = 0; }
           else { if (p.z < s.cz) p.z = s.minz - PR; else p.z = s.maxz + PR; if (p.vz * (p.z - s.cz) > 0) p.vz = 0; }
@@ -608,7 +733,7 @@
           if (p.gs.belt) { p.x += p.gs.belt[0] * h; p.z += p.gs.belt[1] * h; }
           if (p.gs.spin) { var sa = p.gs.spin.w * h, rx = p.x - p.gs.spin.cx, rz = p.z - p.gs.spin.cz; p.x = p.gs.spin.cx + rx * Math.cos(sa) - rz * Math.sin(sa); p.z = p.gs.spin.cz + rx * Math.sin(sa) + rz * Math.cos(sa); }
         }
-        for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (p.x > zn.x0 && p.x < zn.x1 && p.z > zn.z0 && p.z < zn.z1 && p.y > zn.y0 && p.y < zn.y1 && (!zn.on || zn.on(simT))) { p.x += zn.fx * h; p.z += zn.fz * h; } }
+        for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (p.x > zn.x0 && p.x < zn.x1 && p.z > zn.z0 && p.z < zn.z1 && p.y > zn.y0 && p.y < zn.y1 && (!zn.on || zn.on(simT))) { p.x += zn.fx * h; p.z += zn.fz * h; if (zn.fy && p.stun <= 0) { p.vy = Math.min(zn.vmax || 9, p.vy + zn.fy * h); p.padUp = true; p.canDive = true; } } }
         var a = (state === "race" && p.stun <= 0) ? axis() : { x: 0, y: 0 }, mag = Math.sqrt(a.x * a.x + a.y * a.y);
         var tvx = a.x * MAXSP, tvz = -a.y * MAXSP, acc = p.grounded ? (p.gs && p.gs.ice ? 9 : mag > 0.05 ? 58 : 66) : 36;   // good steering in the air; ice has little grip
         if (p.stun > 0) acc = p.grounded ? 14 : 3;
@@ -655,7 +780,7 @@
         if (p.grounded) { p.cvx = p.cvz = 0; } else if (wasOnMover && !p.cvx && !p.cvz) { p.cvx = p.pvx; p.cvz = p.pvz; }
         if (p.grounded && !p.wasGround) {
           if (p.hitAir && p.stun > 0) { p.down = Math.max(0.2, p.stun); burst(p.x, p.y - PH, p.z, 8, ["#FFFFFF", "#E9DFC9"], 2.8, 0.17, 0.5, 1.5, 4); sfx.land(); shake(0.18); }   // knocked flat; up again when the stun ends
-          else if (preVy < -HARD_LAND && !p.dive && !(p.gs && p.gs.pad) && state === "race") { p.stb = STUMBLE_T; shake(0.12); }
+          else if (preVy < -HARD_LAND && !p.dive && !(p.gs && (p.gs.pad || p.gs.bounce)) && state === "race") { p.stb = STUMBLE_T; shake(0.12); }
           p.hitAir = false;
         }
         if (p.grounded) { p.canDive = true; if (p.dive) { p.dive = false; p.rec = DIVE_REC; av.land(0.55); sfx.land(); burst(p.x, p.y - PH, p.z, 7, ["#FFFFFF", "#E9DFC9"], 2.4, 0.16, 0.45, 1.5, 4); } }
@@ -664,7 +789,9 @@
         if (p.grounded && p.wasGround && p.gs && p.gs.pad && p.gs.walk && state === "race") { p.padUp = true; p.vy = 20; p.grounded = false; p.gs = null; sfx.pad(); burst(p.x, p.y - PH, p.z, 12, ["#3DDC84", "#FFFFFF"], 3, 0.18, 0.6, 4); }
         p.wasGround = p.grounded;
         // hazards
-        if (state === "race") { for (var hi = 0; hi < hazards.length; hi++) { if (hazards[hi](p, kb)) { if (kb.soft) { kb.soft = false; if (p.bump <= 0) { var sx = Math.abs(kb.x) < .5 ? (kb.x < 0 ? -.5 : .5) : kb.x; p.vx = sx * 10; p.vz = kb.z * 6;   /* a head-on hit glances you off to the side, so you are not bounced back again and again */ p.vy = Math.max(p.vy, 4); p.grounded = false; p.gs = null; p.dive = false; p.bump = 0.3; sfx.pad(); } } else hurt(kb.x, kb.z, 12); break; } } }
+        // bounce floor: every landing throws you up again (higher when you come down harder or hold jump)
+        if (p.grounded && p.gs && p.gs.bounce && state === "race") { var bv = clamp(-preVy, 12, 13) + ((keys.Space || jumpHeld) ? 1.5 : 0); /* nearly the same height every time, so pads can be spaced for it */ p.vy = bv; p.padUp = true; p.grounded = false; p.gs = null; p.canDive = true; p.dive = false; p.rec = 0; av.land(0.5); sfx.pad(); burst(p.x, p.y - PH, p.z, 6, ["#FF6FB5", "#FFFFFF"], 2.2, 0.14, 0.4, 2, 4); }
+        if (state === "race") { for (var hi = 0; hi < hazards.length; hi++) { if (hazards[hi](p, kb)) { if (kb.back) { kb.back = false; if (p.bump <= 0 && p.inv <= 0) { p.dive = false; p.rec = 0; p.stun = 0.3; p.stg = STG_T; p.kick = null; p.vx = clamp(p.vx, -3, 3); p.vz = KNOCK_V * (kb.z >= 0 ? 1 : -1); p.vy = 3.5; p.grounded = false; p.gs = null; p.bump = 0.5; sfx.wrong(); burst(p.x, p.y, p.z - 0.3, 6, ["#FF3B5C", "#FFFFFF"], 2.5, 0.12, 0.4, 3); } } else if (kb.soft) { kb.soft = false; if (p.bump <= 0) { var sx = Math.abs(kb.x) < .5 ? (kb.x < 0 ? -.5 : .5) : kb.x; p.vx = sx * 10; p.vz = kb.z * 6;   /* a head-on hit glances you off to the side, so you are not bounced back again and again */ p.vy = Math.max(p.vy, 4); p.grounded = false; p.gs = null; p.dive = false; p.bump = 0.3; sfx.pad(); } } else { hurt(kb.x, kb.z, kb.f || 12); kb.f = 0; } break; } } }
         p.bump = Math.max(0, (p.bump || 0) - h);   // a bumper bounce counts once
         // void
         if (p.y < -13 && state === "race") respawn();
