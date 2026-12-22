@@ -2245,7 +2245,7 @@ body {
 <div id="modal-root"></div>
 <script>
 /* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
-window.EPZ_VERSION = "2026.12.21.02";
+window.EPZ_VERSION = "2026.12.22.01";
 </script>
 <script>
 /* epz-patch:log — activity log for the Teacher panel analytics (see epz-analytics.sql).
@@ -6958,7 +6958,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   var grReady = null;
   function grLoad() {
     if (grReady) return grReady;
-    const files = ["net", "avatar", "engine", "map-fort", "ui"];
+    const files = ["net", "questions", "avatar", "engine", "map-fort", "ui"];
     return grReady = Promise.all(files.map((f) => new Promise((ok, bad) => {
       const s = document.createElement("script"); s.src = `gaterush/${f}.js?v=${window.EPZ_VERSION}`; s.async = !1; s.onload = ok; s.onerror = () => bad(new Error("load " + f)); document.head.appendChild(s);
     }))).catch((e) => { grReady = null; throw e; });
@@ -6977,6 +6977,8 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       /* epz-patch:maps — topic maps: activity titles tell the topic of existing questions; Book mode uses the Book 9A units and lessons */
       mcqActs: () => allActivities().map((a) => ({ title: a.title || "", grade: a.grade, qs: (a.questions || []).filter((q) => q && q.type === "mcq") })),
       book: () => (typeof BOOK !== "undefined" ? BOOK : null),
+      /* epz-patch:grvq — Gate Rush asks Grammar and Vocabulary only, at the level chosen on the Practice page: it reads the level course Parts and the Word of the Day words (read only) */
+      level: () => state.level, eng: (lv) => lv === "hard" ? hardLoad().then(() => EPZ_HARD) : lv === "medium" ? mediumLoad().then(() => EPZ_MEDIUM) : easyLoad().then(() => EPZ_EASY), words: () => WORDS,
       // prize points are kept in their own list (once per week key), so they never count as a practice day
       addPoints: (pts, note) => { epzLog("event", { kind: "reward", mode: "gaterush", topic: note || "Weekly prize", score: pts }); state.gr || (state.gr = { prizes: {} }); state.gr.prizes || (state.gr.prizes = {}); let k = "p" + Date.now(); state.gr.prizes[k] = { p: pts, at: new Date().toISOString(), n: note }; save(); },
       grantItems: (keys) => { if (typeof window.__lzOwn === "function") keys.forEach((k) => window.__lzOwn(k)); },

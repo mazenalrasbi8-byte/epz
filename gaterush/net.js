@@ -180,11 +180,11 @@
   net.bookUnits = function () { var b = H().book && H().book(); return b && b.units ? b.units : []; };
   net.pickLesson = function (unitId, lessonId, n) {
     var u = net.bookUnits().find(function (x) { return x.id === unitId; }); if (!u) return [];
-    var ok = function (q) { return q && q.type === "mcq" && q.options && q.options.length >= 3 && q.options.indexOf(q.answer) > -1 && String(q.prompt || "").length <= 120 && !q.passage; };
+    var ok = function (q) { return q && q.type === "mcq" && q.options && q.options.length >= 3 && q.options.indexOf(q.answer) > -1 && String(q.prompt || "").length <= 120 && !q.passage && (!q.sk || q.sk === "grammar" || q.sk === "vocabulary"); };   // epz-patch:grvq grammar and vocabulary only
     var les = u.lessons.find(function (l) { return l.id === lessonId; }), rng = Math.random;
     var first = shuffled((les ? les.qs || [] : []).filter(ok), rng), rest = shuffled([].concat.apply([], u.lessons.filter(function (l) { return l !== les; }).map(function (l) { return (l.qs || []).filter(ok); })), rng);
     var out = [], seenP = {};
-    first.concat(rest).forEach(function (q) { if (out.length >= n || seenP[q.prompt]) return; seenP[q.prompt] = 1; var g = toGate(q, rng); g && out.push(g); });
+    first.concat(rest).forEach(function (q) { if (out.length >= n || seenP[q.prompt]) return; seenP[q.prompt] = 1; var g = toGate(q, rng); if (g) { g.skill = q.sk || "grammar"; out.push(g); } });
     return out;
   };
 
