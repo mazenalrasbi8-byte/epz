@@ -27,10 +27,10 @@
     unit(1, "Stories", 2, "#B4236F", "#7E164C", ["What makes a story", "How the Bear Lost its Tail · Space Waste!", "Past tenses for storytelling · Synonyms, similes and metaphors", "Storytelling techniques", "The Kraken · The parts of a plot", "A comic strip"]),
     unit(2, "Healthy Lifestyle", 14, "#0B8F63", "#076447", ["What is a healthy lifestyle?", "Healthy Living for Teens", "Forming questions · Illnesses and symptoms", "At the doctor's · Question intonation", "A survey report", "A healthy living event"]),
     unit(3, "The Future of Transport", 26, "#1D5FD6", "#123F94", ["Transport now and in the future", "Hyperloop, self-driving car, jetpack, flying car", "Predicting the future · Idioms", "The hyperloop · Giving opinions", "An opinion essay: Flying Cars", "Present a new means of transport"]),
-    unit(4, "Entrepreneurship", 38, "#C2410C", "#7C2D12", ["Business words · What is entrepreneurship?", "Entrepreneurship: definition, importance, types", "Indefinite pronouns · Compound adjectives", "An app entrepreneur · Persuasive language", "A formal request email"])
+    unit(4, "Entrepreneurship", 38, "#C2410C", "#7C2D12", ["Business words · What is entrepreneurship?", "Entrepreneurship: definition, importance, types", "Indefinite pronouns · Compound adjectives", "An app entrepreneur · Persuasive language", "A formal request email", "Present a business pitch"])
   ];
   // lessons whose content is written and checked against the Classbook (the rest show "Coming soon")
-  B.READY = { "u1-1": true, "u1-2": true, "u1-3": true, "u1-4": true, "u1-5": true, "u1-6": true, "u2-1": true, "u2-2": true, "u2-3": true, "u2-4": true, "u2-5": true, "u2-6": true, "u3-1": true, "u3-2": true, "u3-3": true, "u3-4": true, "u3-5": true, "u3-6": true, "u4-1": true, "u4-2": true, "u4-3": true, "u4-4": true, "u4-5": true };
+  B.READY = { "u1-1": true, "u1-2": true, "u1-3": true, "u1-4": true, "u1-5": true, "u1-6": true, "u2-1": true, "u2-2": true, "u2-3": true, "u2-4": true, "u2-5": true, "u2-6": true, "u3-1": true, "u3-2": true, "u3-3": true, "u3-4": true, "u3-5": true, "u3-6": true, "u4-1": true, "u4-2": true, "u4-3": true, "u4-4": true, "u4-5": true, "u4-6": true };
   var ALL = [];
   B.UNITS.forEach(function (u) { u.lessons.forEach(function (l) { l.u = u; ALL.push(l); }); });
   var meta = function (id) { return ALL.filter(function (l) { return l.id === id; })[0] || null; };
