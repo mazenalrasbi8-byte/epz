@@ -502,6 +502,10 @@
       "<div><b>" + grm.n + "</b><span>Races</span></div><div><b>" + grm.done + "</b><span>Completed</span></div><div><b>" + grm.quit + "</b><span>Left</span></div><div><b>" + fmtDur(grm.dur) + "</b><span>Playing time</span></div>" +
       "<div><b>" + num(grm.best) + "</b><span>Best score</span></div><div><b>" + num(Math.round(grm.score / grm.n)) + "</b><span>Average score</span></div><div><b>" + (grm.c + grm.w ? pct(grm.c, grm.c + grm.w) + "%" : "—") + "</b><span>Accuracy (" + (grm.c + grm.w) + " q.)</span></div><div><b>" + (grm.stage ? grm.stage + "/10" : "—") + "</b><span>Best stage</span></div>" +
       "<div><b>" + num(grm.coins) + "</b><span>Coins</span></div><div><b>" + grm.hits + "</b><span>Hearts lost</span></div><div><b>" + grm.fin + "</b><span>Finish line</span></div><div><b>" + grm.c + " / " + grm.w + "</b><span>Right / wrong</span></div></div></section>" : "";
+    // epz-patch:levels — Gate Rush per level (runs that carry extra.level, Dec 2026 on): plays, finishes, best score, accuracy, points
+    var lvs = {}; runs.forEach(function (e) { if (e.mode !== "gaterush" || !e.x || !e.x.level) return; var k = +e.x.level, o = lvs[k] || (lvs[k] = { name: e.topic || "", n: 0, done: 0, best: 0, c: 0, w: 0, pts: 0, dur: 0 }); o.n++; if (e.status === "done") o.done++; o.best = Math.max(o.best, e.score || 0); o.c += e.c; o.w += e.w; o.pts += +e.x.points || 0; o.dur += e.dur; if (e.topic) o.name = e.topic; });
+    var lvKeys = Object.keys(lvs).map(Number).sort(function (a, b) { return a - b; });
+    var lvHtml = lvKeys.length ? '<section><h3 class="an-h3">\u{1F3C1} Gate Rush levels</h3><p class="an-small">' + lvKeys.filter(function (k) { return lvs[k].done; }).length + " of 29 levels finished in this period.</p>" + table(["Level", "Map", "Played", "Finished", "Best score", "Accuracy", "Points", "Time"], lvKeys.map(function (k) { var o = lvs[k]; return [k, esc(o.name), o.n, o.done, num(o.best), o.c + o.w ? pct(o.c, o.c + o.w) + "%" : "—", num(o.pts), fmtDur(o.dur)]; })) + "</section>" : "";
     var hist = runs.some(function (e) { return e.src === "history"; });
     body.innerHTML =
       '<div class="sgrid">' +
@@ -511,7 +515,7 @@
       "</div>" +
       (hist ? '<p class="an-small">Includes real results saved on the phone before the log started (no time recorded for those).</p>' : "") +
       (ml.length ? '<section><h3 class="an-h3">Game modes</h3>' + table(["Mode", "Plays", "Completed", "Lost", "Left", "Time", "Best", "Accuracy"], ml.map(function (m) { var o = modes[m]; return [modeIc(m) + " " + esc(modeName(m)), o.n, o.done, o.fail, o.quit, fmtDur(o.dur), num(o.best), o.c + o.w ? pct(o.c, o.c + o.w) + "%" : "—"]; })) + "</section>" : '<p class="empty">No activity in this period.</p>') +
-      grHtml +
+      grHtml + lvHtml +
       (runs.length ? '<section><h3 class="an-h3">Skills</h3>' + skTable + "</section>" : "") +
       '<section><h3 class="an-h3">Practice courses</h3>' + table(["Level", "Visits", "Parts tried", "Tests done", "Accuracy", "Time", "Parts"], cr) + "</section>" +
       (tl.length ? '<section><h3 class="an-h3">Topics</h3><div class="an-two"><div><small class="an-lab">Highest accuracy</small><div class="hbars">' + topHi.map(tline).join("") + '</div></div><div><small class="an-lab">Lowest accuracy</small><div class="hbars">' + topLo.map(tline).join("") + "</div></div></div></section>" : "") +

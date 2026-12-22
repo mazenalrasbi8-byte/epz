@@ -2245,7 +2245,7 @@ body {
 <div id="modal-root"></div>
 <script>
 /* epz-patch:update — the site version. Raise it (and version.json) on every change: every file below is loaded with it, so a new version always loads new files. */
-window.EPZ_VERSION = "2026.12.22.08";
+window.EPZ_VERSION = "2026.12.22.09";
 </script>
 <script>
 /* epz-patch:log — activity log for the Teacher panel analytics (see epz-analytics.sql).
@@ -6976,8 +6976,9 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       book: () => (typeof BOOK !== "undefined" ? BOOK : null),
       /* epz-patch:grvq — Gate Rush asks Grammar and Vocabulary only, at the level chosen on the Practice page: it reads the level course Parts and the Word of the Day words (read only) */
       level: () => state.level, eng: (lv) => lv === "hard" ? hardLoad().then(() => EPZ_HARD) : lv === "medium" ? mediumLoad().then(() => EPZ_MEDIUM) : easyLoad().then(() => EPZ_EASY), words: () => WORDS,
-      // prize points are kept in their own list (once per week key), so they never count as a practice day
-      addPoints: (pts, note) => { epzLog("event", { kind: "reward", mode: "gaterush", topic: note || "Weekly prize", score: pts }); state.gr || (state.gr = { prizes: {} }); state.gr.prizes || (state.gr.prizes = {}); let k = "p" + Date.now(); state.gr.prizes[k] = { p: pts, at: new Date().toISOString(), n: note }; save(); },
+      // Gate Rush points (level points since Dec 2026, earlier weekly prizes) are kept in their own list, so they never count as a practice day; grPts() adds them to the total
+      addPoints: (pts, note) => { epzLog("event", { kind: "reward", mode: "gaterush", topic: note || "Gate Rush", score: pts }); state.gr || (state.gr = { prizes: {} }); state.gr.prizes || (state.gr.prizes = {}); let k = "p" + Date.now(); state.gr.prizes[k] = { p: pts, at: new Date().toISOString(), n: note }; save(); },
+      grPoints: () => grPts(),   /* epz-patch:levels — the Gate Rush points shown on the level page */
       grantItems: (keys) => { if (typeof window.__lzOwn === "function") keys.forEach((k) => window.__lzOwn(k)); },
       loadThree: () => import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js")
     });
@@ -6988,7 +6989,6 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
     grLoad().then(() => { if (location.hash.replace("#", "") === "gaterush") { grHost(); GR.ui.mount(); } })
       .catch(() => { app.innerHTML = '<section class="block" style="text-align:center;padding:30px 12px"><h2>Gate Rush</h2><p>Could not load the game. Check your connection and try again.</p><a class="btn btn-primary" href="#gaterush">Try again</a></section>'; });
   }
-  function grAdmin() { grLoad().then(() => { grHost(); GR.ui.admin(); }).catch(() => toast("Could not load Gate Rush tools.", "error")); }
   // epz-patch:boss — Boss Battle (one boss per week, played alone, saved on this phone)
   var BOSS_START_UTC = Date.UTC(2026, 10, 15), BOSS_REWARD = 500, BOSS_TRIES = 2, BOSS_WINDOW = 864e5, BOSS_FAST_SECS = 120;
   var BOSS_EYE = (cx, cy, r) => `<g class="eye"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/><circle class="pupil" cx="${cx}" cy="${cy + r * 0.12}" r="${r * 0.52}" fill="#1B1B2F"/><circle cx="${cx - r * 0.22}" cy="${cy - r * 0.18}" r="${r * 0.17}" fill="#fff"/></g>`;
@@ -9177,12 +9177,12 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
         var own = S.owned.indexOf(i.k) > -1;
         h += '<div class="lz-item' + (own ? " on" : " lock") + '"><span class="lz-ic">' + preview(i.k, 64) + "</span>" + hx(i.name) + '<br><small class="lz-muted">' + (own ? "Won" : "🔒 Win in a chest") + "</small></div>";
       });
-      // epz-patch:look — the exclusive weekly Gate Rush packs (crown, cape, visor in four colours); they can only be won
+      // epz-patch:look — the exclusive Gate Rush packs (crown, cape, visor in four colours); won by finishing groups of Gate Rush levels (epz-patch:levels)
       var WK = [["Gold", 1], ["Aqua", 2], ["Ruby", 3], ["Violet", 4]];
-      h += '</div><h3 class="lz-h3">Weekly exclusives <span class="lz-muted">' + WK.reduce(function (n, p) { return n + ["hat:grcrown", "extra:grcape", "gl:grvisor"].filter(function (b) { return S.owned.indexOf(b + p[1]) > -1; }).length; }, 0) + ' / 12</span></h3><p class="lz-muted" style="margin:-4px 0 8px">Win a pack by finishing in the top 3 of a Gate Rush week. They cannot be bought.</p><div class="lz-grid">';
+      h += '</div><h3 class="lz-h3">Gate Rush exclusives <span class="lz-muted">' + WK.reduce(function (n, p) { return n + ["hat:grcrown", "extra:grcape", "gl:grvisor"].filter(function (b) { return S.owned.indexOf(b + p[1]) > -1; }).length; }, 0) + ' / 12</span></h3><p class="lz-muted" style="margin:-4px 0 8px">Win a pack by finishing every level of a Gate Rush world (Gold: World 1, Aqua: World 2, Ruby: Challenge Park, Violet: all levels). They cannot be bought.</p><div class="lz-grid">';
       WK.forEach(function (p) { [["hat:grcrown", "Crown"], ["extra:grcape", "Racer cape"], ["gl:grvisor", "Visor"]].forEach(function (it) {
         var k = it[0] + p[1], own = S.owned.indexOf(k) > -1;
-        h += '<div class="lz-item' + (own ? " on" : " lock") + '"><span class="lz-ic">' + preview(k, 64) + "</span>" + hx(p[0] + " " + it[1]) + '<br><small class="lz-muted">' + (own ? "Won" : "🏆 Weekly prize") + "</small></div>";
+        h += '<div class="lz-item' + (own ? " on" : " lock") + '"><span class="lz-ic">' + preview(k, 64) + "</span>" + hx(p[0] + " " + it[1]) + '<br><small class="lz-muted">' + (own ? "Won" : "🏆 Gate Rush levels") + "</small></div>";
       }); });
       return h + "</div>" + (S.chests ? '<button class="lz-btn blue" id="lz-chest" style="margin-top:14px">Open a chest 🎁 (' + S.chests + ")</button>" : "")
         + '<h3 class="lz-h3">Settings</h3><div class="lz-row"><span>Sound effects</span><button class="lz-sw' + (S.sound ? " on" : "") + '" id="lz-snd" aria-label="Sound effects"></button></div><div class="lz-row"><span>Arabic encouragement</span><button class="lz-sw' + (S.ar ? " on" : "") + '" id="lz-arb" aria-label="Arabic encouragement"></button></div>';
@@ -9753,7 +9753,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   function czSets() {
     let sets = WD_PACKS.map((p) => ({ id: p.id, name: p.name, ic: p.ic, col: p.col, how: `Opens at ${fmtNum(p.pts)} points`, items: p.items.slice() }));
     sets.push({ id: "boss", name: "Boss Rush prizes", ic: "\u2694\uFE0F", col: "#7C3AED", how: "Win them in Boss Rush chests", items: ["hat:kummag", "cl:bishtg", "hat:crown", "extra:headphones", "extra:medal", "extra:cape"] });
-    ["Sunrise Gold", "Lagoon Aqua", "Ruby Dash", "Violet Storm"].forEach((n, i) => sets.push({ id: "gr" + (i + 1), name: n + " champion pack", ic: "\uD83C\uDFC6", col: GR_PACKS[i + 1][0], how: "Finish in the top 3 of a Gate Rush week", items: ["hat:grcrown" + (i + 1), "extra:grcape" + (i + 1), "gl:grvisor" + (i + 1)] }));
+    ["Sunrise Gold", "Lagoon Aqua", "Ruby Dash", "Violet Storm"].forEach((n, i) => sets.push({ id: "gr" + (i + 1), name: n + " champion pack", ic: "\uD83C\uDFC6", col: GR_PACKS[i + 1][0], how: ["Finish every World 1 level in Gate Rush", "Finish every World 2 level in Gate Rush", "Finish every Challenge Park level in Gate Rush", "Finish all Gate Rush levels"][i], items: ["hat:grcrown" + (i + 1), "extra:grcape" + (i + 1), "gl:grvisor" + (i + 1)] }));
     return sets;
   }
   var czOwns = (key) => { let i = key.indexOf(":"), k = key.slice(0, i), v = key.slice(i + 1); return czHas(k, k === "mf" ? Number(v) : v); };
@@ -9888,7 +9888,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
   Object.assign(CZ_BOTC, { cargo: "#6B6450", formal: "#22262E", track: "#1E2A4A", kitshorts: "#FFFFFF", wizar: "#3B4A6B", knight: "#9AA4AE", ninja: "#23263A", pirate: "#F4EFE2", astro: "#F1F3F7" });
   Object.assign(CZ_SHOEC, { hightops: "#D13A3A", runners: "#2B41C4", football: "#1B1B1F", slides: "#1B1B1F", loafers: "#3B2A20", knight: "#9AA4AE", ninja: "#1B1B22", pirate: "#2A1E18", astro: "#F1F3F7", wizslip: "#7A1F2E" });
   // things won from Boss Rush chests (key -> value)
-  var GR_PACKS = { 1: ["#F2B632", "#B9801A"], 2: ["#27C3C3", "#12807F"], 3: ["#E5484D", "#A3262A"], 4: ["#8B5CF6", "#5B35B8"] }; /* epz-patch:gaterush — the four exclusive weekly packs */
+  var GR_PACKS = { 1: ["#F2B632", "#B9801A"], 2: ["#27C3C3", "#12807F"], 3: ["#E5484D", "#A3262A"], 4: ["#8B5CF6", "#5B35B8"] }; /* epz-patch:gaterush — the four exclusive Gate Rush packs (won by finishing groups of levels) */
   function grPk(v) { let m = /^gr(?:crown|cape|visor)(\d)$/.exec(v || ""); return m ? GR_PACKS[m[1]] : null; }
   var CZ_LOCKED = { "hat:grcrown1": 1, "hat:grcrown2": 1, "hat:grcrown3": 1, "hat:grcrown4": 1, "extra:grcape1": 1, "extra:grcape2": 1, "extra:grcape3": 1, "extra:grcape4": 1, "gl:grvisor1": 1, "gl:grvisor2": 1, "gl:grvisor3": 1, "gl:grvisor4": 1, "hat:kummag": 1, "hat:crown": 1, "cl:bishtg": 1, "extra:headphones": 1, "extra:medal": 1, "extra:cape": 1 };
   var CZ_OMANI = { "cl:dish": 1, "cl:bisht": 1, "cl:bishtg": 1, "hat:kumma1": 1, "hat:kumma2": 1, "hat:kumma3": 1, "hat:kummag": 1, "hat:massar1": 1, "hat:massar2": 1, "hat:massar3": 1, "beard:beard": 1, "beard:moustache": 1, "beard:goatee": 1, "shoes:sandals": 1 };
@@ -10825,7 +10825,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
       };
       let champ = GR_PACKS ? [1, 2, 3, 4].map((i) => ({ i, n: ["Sunrise Gold", "Lagoon Aqua", "Ruby Dash", "Violet Storm"][i - 1], c: GR_PACKS[i][0], has: own.indexOf("hat:grcrown" + i) > -1 })) : [];
       return `<p class="cz-note">You have <b>${fmtNum(pts)}</b> points. Packs open as your points grow, and every item goes straight into your one wardrobe.</p>` + WD_PACKS.map(card).join("")
-        + `<h3 class="cz-h">Exclusive</h3><section class="wd-pack"><div class="wd-pack-h"><span class="wd-pack-ic">🏆</span><div><b>Gate Rush champion packs</b><small>Crown, racer cape and visor. Finish in the top 3 of a Gate Rush week. Cannot be bought.</small></div></div><p class="wd-pack-list">${champ.map((x) => `<span style="border-color:${x.c}">${x.has ? "✅" : "🔒"} ${esc(x.n)}</span>`).join("")}</p></section>`
+        + `<h3 class="cz-h">Exclusive</h3><section class="wd-pack"><div class="wd-pack-h"><span class="wd-pack-ic">🏆</span><div><b>Gate Rush champion packs</b><small>Crown, racer cape and visor. Finish every level of a Gate Rush world to win one. Cannot be bought.</small></div></div><p class="wd-pack-list">${champ.map((x) => `<span style="border-color:${x.c}">${x.has ? "✅" : "🔒"} ${esc(x.n)}</span>`).join("")}</p></section>`
         + `<section class="wd-pack"><div class="wd-pack-h"><span class="wd-pack-ic">⚔️</span><div><b>Boss Rush chest prizes</b><small>Win a chest by beating a boss (Book → Boss Rush).</small></div></div><p class="wd-pack-list">${["hat:kummag", "cl:bishtg", "hat:crown", "extra:headphones", "extra:medal", "extra:cape"].map((k) => `<span>${own.indexOf(k) > -1 ? "✅" : "🔒"} ${esc(itemName(k))}</span>`).join("")}</p></section>`;
     }
     /* epz-patch:collection2 — Collection: totals, rarities, recently unlocked, every themed collection with its missing items */
@@ -10968,7 +10968,7 @@ Hi Khalid! This morning Sami came here to return your laptop. He says 'Thanks a 
         let k = o.dataset.k, v = k === "mf" ? Number(o.dataset.v) : o.dataset.v;
         if (o.classList.contains("locked")) {
           let key = k + ":" + v, p = WD_PACK_OF[key];
-          return toast(CZ_LOCKED[key] ? (grPk(v) ? "Exclusive! Finish in the top 3 of a Gate Rush week to win this. It cannot be bought." : "Win this in a Boss Rush chest (Book → Boss Rush).") : `Part of the ${p.name} pack. It opens at ${fmtNum(p.pts)} points; you have ${fmtNum(totalPoints())}.`, "info", 3600), CZ.react(app.querySelector("#cz-stage"), "think");
+          return toast(CZ_LOCKED[key] ? (grPk(v) ? "Exclusive! Finish every level of a Gate Rush world to win this. It cannot be bought." : "Win this in a Boss Rush chest (Book → Boss Rush).") : `Part of the ${p.name} pack. It opens at ${fmtNum(p.pts)} points; you have ${fmtNum(totalPoints())}.`, "info", 3600), CZ.react(app.querySelector("#cz-stage"), "think");
         }
         snap(); cfg[k] = v;
         if (k === "mf" && !mzOn()) cfg.hat = "mzclassic";

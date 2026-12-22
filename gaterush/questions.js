@@ -119,7 +119,7 @@
     var fresh = shuffled(ok.filter(function (q) { return seen.indexOf(q.key) < 0; })), old = shuffled(ok.filter(function (q) { return seen.indexOf(q.key) > -1; }));
     var out = []; fresh.concat(old).some(function (q) { if (used[q.prompt]) return false; used[q.prompt] = 1; out.push(q); return out.length >= n; }); return out;
   }
-  // n gate questions (topic: a map topic such as "present-simple", or null for the Weekly Race)
+  // n gate questions (topic: a map topic such as "present-simple", or null for mixed grammar: Gate Fort, Challenge Park, karts, sky, game modes)
   Q.pick = function (n, topic) {
     return Q.engine().then(function (E) {
       var nG = Math.ceil(n / 2), nV = n - nG;

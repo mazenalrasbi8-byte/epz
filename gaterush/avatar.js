@@ -7,7 +7,7 @@
    The rig (tilt > rig > body / legs, arms on the body, head on the body) is the one Gate Rush animates (run, jump, dive). */
 (function () {
   var GR = (window.GR = window.GR || {});
-  // the four exclusive weekly packs: colourway + the three items each contains (crown, cape, visor)
+  // the four exclusive Gate Rush packs (won by finishing groups of levels since Dec 2026): colourway + the three items each contains (crown, cape, visor)
   GR.PACKS = [
     { id: 1, name: "Sunrise Gold", col: "#F2B632", dark: "#B9801A" },
     { id: 2, name: "Lagoon Aqua", col: "#27C3C3", dark: "#12807F" },
