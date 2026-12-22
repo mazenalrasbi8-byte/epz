@@ -498,7 +498,7 @@
       // answer rings: three rings side by side (x = -4.4, 0, 4.4) with their centres at height y; the question board above
       ringgate: function (f, y) { gates.push({ f: f, top: y - 2, ry: y, idx: gates.length, rings: true }); return gates[gates.length - 1]; },
       // a fan on a small floating platform: a column of rising air above it (up to y1)
-      updraft: function (d) {
+      skyfan: function (d) {   /* named skyfan, not updraft: the runner's updraft (stage 2) has that name */
         var w = d.w || 4, y = d.y;
         lifts.push({ x0: d.x - w / 2, x1: d.x + w / 2, z0: -d.f - w / 2, z1: -d.f + w / 2, y0: y, y1: d.y1 || y + 14, v: d.v || 9 });
         B.block(d.x - w / 2 - 0.4, d.x + w / 2 + 0.4, d.f - w / 2 - 0.4, d.f + w / 2 + 0.4, y - 0.8, y, "#5B6670", true);

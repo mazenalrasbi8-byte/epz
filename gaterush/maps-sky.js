@@ -54,7 +54,7 @@
       B.spire(-3.5, 92, 14); B.spire(3.5, 110, 14); B.spire(-2.5, 128, 14); B.spire(4.5, 140, 12);
       T.coins(2, 8, 88, -2, 8, 132, 6);
       T.rings(170, 8);                                         // 1
-      B.updraft({ x: 0, f: 205, y: 1, y1: 15, w: 4.5 }); T.coins(0, 9, 203, 0, 14, 210, 4);
+      B.skyfan({ x: 0, f: 205, y: 1, y1: 15, w: 4.5 }); T.coins(0, 9, 203, 0, 14, 210, 4);
       T.wall(236, 13, [-2.6, 2.6, 4.5, 9]);                    // a window, or over the top
       B.hoop(0, 15.5, 238);
       T.cp(250, 10);
@@ -91,7 +91,7 @@
       B.spire(-5, 205, 15, 3); B.spire(1, 222, 15, 3); B.spire(-3, 240, 15, 3);
       T.coins(-6, 11, 196, -6, 11, 246, 5);
       T.cp(256, 11);
-      B.updraft({ x: 0, f: 274, y: 2, y1: 19, w: 5 }); T.coins(0, 12, 272, 0, 18, 278, 4);
+      B.skyfan({ x: 0, f: 274, y: 2, y1: 19, w: 5 }); T.coins(0, 12, 272, 0, 18, 278, 4);
       T.wall(300, 17, [-2.2, 2.2, 9, 13]);
       B.hoop(0, 19, 302);
       T.rings(332, 15);                                        // 2
@@ -105,7 +105,7 @@
       B.sweeper({ x: 0, y: 6, f: 600, len: 7, speed: 1.3 * SP, phase: 0 });
       B.sweeper({ x: 0, y: 9.5, f: 620, len: 7, speed: -1.3 * SP, phase: 0.8 });
       B.sweeper({ x: 0, y: 6, f: 640, len: 7, speed: 1.4 * SP, phase: 2 });
-      B.updraft({ x: 0, f: 676, y: 2, y1: 20, w: 5 }); B.hoop(0, 15, 690); B.hoop(0, 17, 706);
+      B.skyfan({ x: 0, f: 676, y: 2, y1: 20, w: 5 }); B.hoop(0, 15, 690); B.hoop(0, 17, 706);
       T.coins(0, 13, 674, 0, 17, 712, 5);
       T.rings(740, 16);                                        // 5
       T.finish(792, 14);
