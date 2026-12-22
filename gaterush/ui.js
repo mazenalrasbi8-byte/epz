@@ -125,6 +125,19 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
 @keyframes grxin{from{opacity:0}to{opacity:1}}@keyframes grxspin{to{transform:rotate(360deg)}}\
 .grx-count{transform:none}@keyframes grxcount{0%{transform:scale(.5);opacity:0}100%{transform:scale(1);opacity:1}}.grx-count{animation-name:grxcount}\
 @media (prefers-reduced-motion:reduce){.grx-banner,.grx-count,.grx-res{animation:none}}\
+.grx-split{position:absolute;right:12px;top:max(130px,calc(env(safe-area-inset-top) + 118px));font-weight:900;font-size:1.05rem;padding:4px 12px;border-radius:12px;border:3px solid var(--gr-navy);color:#fff;animation:grxin .25s}.grx-split.ok{background:#1F9D55}.grx-split.bad{background:#C2413B}\
+.grx-mode{position:absolute;left:12px;top:max(130px,calc(env(safe-area-inset-top) + 118px));font-weight:800;font-size:.85rem;padding:4px 12px;border-radius:12px;border:3px solid var(--gr-navy);background:rgba(19,35,47,.78);color:#fff}.grx-mode b{font-size:1.15rem;color:var(--gr-gold)}.grx-mode span{color:#CFE3F0}.grx-mode .sh{color:#5EF2E0;font-weight:900}\
+.grx-quiz{position:absolute;inset:0;display:grid;place-items:center;background:rgba(19,35,47,.55);z-index:5;pointer-events:auto;animation:grxin .25s}.grx-quiz>div{width:min(92vw,560px);background:#13232F;border:4px solid var(--gr-gold);border-radius:18px;padding:12px 14px 14px;color:#fff}\
+.grx-quiz em{font-style:normal;font-size:.72rem;font-weight:800;color:var(--gr-gold);letter-spacing:.8px;text-transform:uppercase}.grx-quiz b{display:block;font-size:1.1rem;line-height:1.3;margin:4px 0 10px}\
+.grx-qo{display:grid;gap:8px}.grx-qo button{display:flex;align-items:center;gap:10px;text-align:left;background:#FFF6E2;color:var(--gr-navy);border:3px solid var(--gr-navy);border-radius:12px;padding:9px 10px;font:800 .95rem 'Lexend',system-ui,sans-serif;cursor:pointer}\
+.grx-qo button i{font-style:normal;background:var(--gr-navy);color:#fff;width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:.78rem}\
+.grx-quiz s{display:block;height:6px;border-radius:4px;background:rgba(255,255,255,.15);margin-top:10px;overflow:hidden}.grx-quiz u{display:block;height:100%;background:var(--gr-gold);transform-origin:left}\
+.grx-surv .grx-prog{visibility:hidden}.gr-opts.gr-gm{grid-template-columns:1fr 1fr}.gr-gm .gr-opt{min-height:70px;padding:10px}\
+.gr-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.gr-steps li{display:flex;flex-direction:column;background:var(--surface,#fff);border-radius:12px;padding:8px 12px;box-shadow:0 1px 3px rgb(23 34 77 / .14)}.gr-steps b{font-weight:800}.gr-steps span{font-size:.85rem;opacity:.8}\
+.grx-stand{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;text-align:left;max-height:34vh;overflow:auto}.grx-stand li{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:8px;background:#fff;border:2px solid #D9DDE2;border-radius:10px;padding:4px 10px;font-size:.88rem}\
+.grx-stand li.ok{border-color:#1F9D55;background:#E9F8EF}.grx-stand li.me{box-shadow:0 0 0 3px var(--gr-gold)}.grx-stand i{font-style:normal;font-weight:900}.grx-stand span{font-size:.78rem;opacity:.75}\
+.grx-ask .grx-results{background:#13232F}.grx-ask-q{text-align:left;margin:12px 0 4px}.grx-ask-q em{font-style:normal;font-size:.72rem;font-weight:800;color:#B07A00;letter-spacing:.6px;text-transform:uppercase}.grx-ask-q b{display:block;font-size:1.1rem;line-height:1.3;margin:4px 0 10px}\
+.grx-qo button.ok{background:#C8F0D8;border-color:#1F9D55}.grx-qo button.bad{background:#F8D0CD;border-color:#C2413B}.grx-ask-fb{font-weight:800;margin:6px 0 0}.grx-ask-fb.ok{color:#1F7A45}.grx-ask-fb.bad{color:#A3322D}\
 @media (max-height:480px){.grx-q{top:62px}.grx-q b{font-size:.9rem}.grx-banner{top:24%}.grx-count{font-size:5rem;top:20%}}\
 ";
   function injectCss() { if (document.getElementById("gr-css")) return; var s = document.createElement("style"); s.id = "gr-css"; s.textContent = CSS; document.head.appendChild(s); }
@@ -258,10 +271,167 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
   // Book mode keeps only the grammar and vocabulary questions of a lesson
   var gvOnly = function (q) { return !q.sk || q.sk === "grammar" || q.sk === "vocabulary"; };
+  /* =====================================================================  match modes (epz-patch:modes, stage 3)
+     Game mode row on the Maps tab: Race (the topic maps, as before), Time Attack (the 21 race maps against a ghost of your best run),
+     Survival (8 runners on an arena for 90 s) and Elimination (8 runners, 3 rounds). Practice only: nothing goes to the weekly board.
+     Saved on this phone, in new keys only: gr-ghost-v1:<map>:<0|1> (your best Time Attack run) and gr-modes-v1 (mode bests). */
+  var GMODES = [["race", "🏁", "Race", "Topic maps with question gates."], ["time", "⏱️", "Time Attack", "Beat the ghost of your best run."], ["surv", "🌀", "Survival", "Stay on the arena for 90 seconds."], ["elim", "👑", "Elimination", "8 runners, 3 rounds, 1 winner."]];
+  var ARENAS = [["spin", "🌀", "Spin Cycle", "A bar sweeps round the middle and gets faster. Later a second bar joins and the outer floor drops.", "#FF7A59"], ["yard", "🏭", "Crusher Yard", "Crushers slam in patterns. Watch for the red shadow. A hit throws you toward the edge.", "#F2B632"]];
+  var BOT_NAMES = ["Sara", "Omar", "Lina", "Yusuf", "Maya", "Adam", "Noor", "Zaid", "Huda", "Sami", "Rana", "Faris", "Dana", "Khalid", "Reem", "Tariq"];
+  var BOT_TAGS = ["#E5484D", "#2F6FDE", "#0B7A63", "#6C4CE0", "#E8590C", "#C2185B", "#13232F", "#B07A00"];
+  function mstats() { try { return JSON.parse(localStorage.getItem("gr-modes-v1") || "{}"); } catch (e) { return {}; } }
+  function setMstat(fn) { try { var s = mstats(); fn(s); localStorage.setItem("gr-modes-v1", JSON.stringify(s)); } catch (e) {} }
+  function ghostKey(id, easy) { return "gr-ghost-v1:" + id + ":" + (easy ? 1 : 0); }
+  function ghostOf(id, easy) { try { return JSON.parse(localStorage.getItem(ghostKey(id, easy)) || "null"); } catch (e) { return null; } }
+  function saveGhost(id, easy, g) { try { localStorage.setItem(ghostKey(id, easy), JSON.stringify(g)); return true; } catch (e) { return false; } }
+  function shuf(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  // seven computer runners with their own looks; their skill follows the parkour level (Easy: weaker bots)
+  function makeBots(easy) {
+    var h = H(), hair = ["short", "side", "fringe", "wavy", "curly", "spiky", "afro", "buzz"], cl = ["tee", "hoodie", "jersey", "shirt", "sweater", "dish", "tee"], hat = ["none", "cap", "none", "beanie", "none", "kumma1", "none"];
+    return shuf(BOT_NAMES).slice(0, 7).map(function (nm, i) {
+      var cfg = { skin: Math.floor(Math.random() * 12), hair: hair[(i * 3 + Math.floor(Math.random() * 3)) % hair.length], hc: Math.floor(Math.random() * 8), eyes: ["dots", "big", "happy", "wink"][i % 4], mouth: ["smile", "grin", "teeth", "o"][i % 4], gl: i === 3 ? "round" : i === 5 ? "sun" : "none", hat: hat[i], cl: cl[i], cc: (i + 1) % 8, bg: i % 8 };
+      var colors = {}; try { colors = h.colors(cfg); } catch (e) {}
+      return { name: nm, cfg: cfg, colors: colors, color: BOT_TAGS[i], skill: Math.max(0.2, Math.min(0.95, (easy ? 0.42 : 0.64) + (Math.random() - 0.5) * 0.24)) };
+    });
+  }
+  function gmRow(gm) {
+    return '<h3 class="gr-unit" style="margin-top:4px">Game mode</h3><div class="gr-opts gr-gm" role="group" aria-label="Game mode">' + GMODES.map(function (m) { var on = gm === m[0]; return '<button type="button" class="gr-opt' + (on ? " on" : "") + '" data-gm="' + m[0] + '" aria-pressed="' + on + '"><b>' + m[1] + " " + esc(m[2]) + "</b><span>" + esc(m[3]) + "</span></button>"; }).join("") + "</div>";
+  }
+  function modeHtml(gm) {
+    var h = H(), p = pref(), easy = !!p.easy, n = net(), ms = mstats(), diff = easy ? "Easy" : "Normal";
+    var opt = function (attr, val, on, t, d) { return '<button type="button" class="gr-opt' + (on ? " on" : "") + '" ' + attr + '="' + val + '" aria-pressed="' + on + '"><b>' + esc(t) + "</b><span>" + esc(d) + "</span></button>"; };
+    var head = '<div class="gr-sec" style="margin-top:6px"><h2>How do you want to play?</h2><p class="gr-sub">Game modes are practice: they do not count for the weekly leaderboard. Your bests are saved on this phone.</p>' + gmRow(gm) +
+      '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' + opt("data-easy", "0", !easy, "Normal", "The standard course.") + opt("data-easy", "1", easy, "Easy", "Bigger platforms, slower obstacles, weaker computer runners.") + '</div></div>';
+    var play = '<span class="gr-play">' + h.icon("play", 14) + ' Play</span>';
+    if (gm === "time") {
+      var list = [["fort", "🏰", "Weekly race map", GR.maps.fort ? GR.maps.fort.name : "Gate Fort", "#E5484D"]].concat(MAPS);
+      return head + '<div class="gr-sec"><h2>Time Attack</h2><p class="gr-sub">Race any map against a see-through ghost of your best run. At each gate you see if you are ahead (green) or behind (red). Wrong doors still cost 2 seconds.</p><div class="gr-maps">' + list.map(function (m) {
+        var g = ghostOf(m[0], easy);
+        return '<button type="button" class="gr-mapc" data-ta="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>' + (m[0] === "fort" ? "Weekly race map" : "Map " + (+m[0].slice(1))) + '</small><b>' + esc(m[3]) + '</b><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (g ? '<span class="gr-tag ok">👻 Ghost ' + esc(n.fmtTime(g.ms).slice(0, -3)) + '</span>' : '<span class="gr-tag">No ghost yet</span>') + '</span></span>' + play + '</button>';
+      }).join("") + "</div></div>";
+    }
+    if (gm === "surv") {
+      return head + '<div class="gr-sec"><h2>Survival</h2><p class="gr-sub">You and 7 computer runners on one arena. The waves get harder for 90 seconds. Fall off and you are out. Every 30 seconds a question appears: answer it right for a <b>shield</b> that saves you from one fall.</p><div class="gr-maps">' + ARENAS.map(function (a) {
+        var s = (ms.surv || {})[a[0] + (easy ? ":1" : ":0")];
+        return '<button type="button" class="gr-mapc" data-sv="' + a[0] + '" style="--mc:' + a[4] + '"><span class="mi" aria-hidden="true">' + a[1] + '</span><span class="tx"><small>Arena</small><b>' + esc(a[2]) + '</b><span class="tp">' + esc(a[3]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (s ? '<span class="gr-tag ok">' + (s.won ? "✓ Survived" : "Best " + Math.round(s.ms / 1000) + " s") + '</span>' : '<span class="gr-tag">New</span>') + '</span></span>' + play + '</button>';
+      }).join("") + "</div></div>";
+    }
+    var e = ms.elim || {};
+    return head + '<div class="gr-sec"><h2>Elimination</h2><p class="gr-sub">8 runners, 3 rounds. Before each round you answer one question: a right answer gives you a head start in a race, or a shield in the arena.</p>' +
+      '<ol class="gr-steps"><li><b>Round 1 · Race</b><span>The first 5 to finish go through.</span></li><li><b>Round 2 · Survival arena</b><span>The last 3 standing go through.</span></li><li><b>Round 3 · Final race</b><span>The winner takes the crown.</span></li></ol>' +
+      '<div class="gr-stats" style="margin:10px 0"><div><b>' + (e.played || 0) + '</b><span>Played</span></div><div><b>' + (e.wins || 0) + '</b><span>Wins</span></div><div><b>' + (e.best ? ["–", "Round 1", "Round 2", "Final"][e.best] : "–") + '</b><span>Best</span></div></div>' +
+      '<button type="button" class="gr-btn wide" id="gr-elim">' + h.icon("play", 22) + ' Start Elimination</button></div>';
+  }
+  function bindModes(app) {
+    app.querySelectorAll("[data-gm]").forEach(function (b) { b.addEventListener("click", function () { setPref("gm", b.dataset.gm); draw(); }); });
+    app.querySelectorAll("[data-ta]").forEach(function (b) { b.addEventListener("click", function () { startTimeAttack(b.dataset.ta, !!pref().easy); }); });
+    app.querySelectorAll("[data-sv]").forEach(function (b) { b.addEventListener("click", function () { startSurvival(b.dataset.sv, !!pref().easy); }); });
+    var el = app.querySelector("#gr-elim"); el && el.addEventListener("click", function () { startElim(!!pref().easy); });
+  }
+  // results card shared by the modes
+  function modeResults(title, big, badge, rows, extraHtml, acts) {
+    var host = stage; if (!host) return null;
+    var box = document.createElement("div"); box.className = "grx-results";
+    box.innerHTML = '<div class="grx-res"><h2>' + esc(title) + '</h2>' + (big ? '<div class="tm">' + big + '</div>' : "") + (badge ? '<span class="badge">' + esc(badge) + '</span>' : "") +
+      '<div class="grx-grid">' + rows.map(function (r) { return '<div><b>' + r[0] + '</b><span>' + esc(r[1]) + '</span></div>'; }).join("") + '</div>' + (extraHtml || "") +
+      '<div class="grx-acts">' + acts.map(function (a, i) { return '<button class="grx-btn' + (i ? "" : " pri") + '" type="button" data-act="' + i + '">' + esc(a[0]) + '</button>'; }).join("") + '</div></div>';
+    host.appendChild(box);
+    box.querySelectorAll("[data-act]").forEach(function (b) { b.addEventListener("click", function () { acts[+b.dataset.act][1](); }); });
+    return box;
+  }
+  function standHtml(st, keep, kind) {
+    return '<ol class="grx-stand">' + st.map(function (r) {
+      var through = kind === "survival" ? !r.out : keep ? r.place <= keep : r.place === 1;   /* in an arena everyone still standing goes on (or survived) */
+      return '<li class="' + (r.me ? "me " : "") + (through ? "ok" : "") + '"><i>' + r.place + '</i><b>' + esc(r.name) + '</b><span>' + (kind === "survival" ? (r.out ? "out at " + Math.round(r.outMs / 1000) + " s" : "standing") : r.ord >= 0 ? (r.ms / 1000).toFixed(1) + " s" : "did not finish") + '</span></li>';
+    }).join("") + '</ol>';
+  }
+  function leave() { tab = "maps"; exitStage(); }
+  function relaunch(fn) { disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing"); fn(); }
+  function startTimeAttack(id, easy) {
+    var g = ghostOf(id, easy);
+    var opt = { map: id, topic: TOPIC[id] || null, easy: easy, match: "time", rules: { record: true, ghost: g ? { step: g.step || 0.1, frames: g.frames } : null, splits: g ? g.splits : null } };
+    opt.onDone = function (res, map) {
+      var n = net(), prev = g && g.ms, isNew = !prev || res.timeMs < prev, saved = false;
+      if (isNew && res.track && res.track.length > 3) saved = saveGhost(id, easy, { ms: res.timeMs, step: 0.1, frames: res.track, splits: res.splits || [], at: Date.now() });
+      logDone(res, 0, "done", { match: "time" });
+      var diff = prev ? (res.timeMs - prev) / 1000 : 0;
+      modeResults(map.name, n.fmtTime(res.timeMs), isNew ? (prev ? "NEW BEST! New ghost saved" : "Ghost saved") : "",
+        [[res.total ? Math.round(100 * res.correct / res.total) + "%" : "–", "English accuracy"], [res.correct + "/" + res.total, "Correct"], [prev ? (diff <= 0 ? "−" : "+") + Math.abs(diff).toFixed(2) + " s" : "–", "Vs your ghost"], [res.coins + "/" + res.coinsTotal, "Coins"]],
+        '<div class="grx-rank">Time Attack' + (easy ? " · Easy parkour" : "") + (isNew && !saved && prev !== undefined ? " · Could not save the ghost (phone storage is full)" : "") + '</div>',
+        [["Race the ghost again", function () { relaunch(function () { startTimeAttack(id, easy); }); }], ["Choose another map", leave]]);
+    };
+    opt.restart = function () { startTimeAttack(id, easy); };
+    ui.startRace(opt);
+  }
+  function startSurvival(id, easy) {
+    var opt = { map: id, topic: null, easy: easy, match: "survival", rules: { kind: "survival", time: 90, quiz: [30, 60], bots: makeBots(easy) } };
+    opt.onDone = function (res, map) {
+      var won = !res.out, k = id + (easy ? ":1" : ":0");
+      setMstat(function (s) { s.surv = s.surv || {}; var o = s.surv[k] || { ms: 0, won: 0, played: 0 }; o.played++; o.ms = Math.max(o.ms, res.survivedMs); if (won) o.won = (o.won || 0) + 1; s.surv[k] = o; });
+      logDone(res, 0, won ? "done" : "fail", { match: "survival", place: res.place, survived_ms: res.survivedMs });
+      modeResults(won ? "You survived!" : "You're out!", Math.round(res.survivedMs / 1000) + " s", won ? "SURVIVOR" : "",
+        [[ord(res.place), "Place of 8"], [res.correct + "/" + (res.correct + res.wrong), "Shield questions"]],
+        standHtml(res.standings, 0, "survival") + '<div class="grx-rank">' + esc(map.name) + ' · Survival' + (easy ? " · Easy parkour" : "") + '</div>',
+        [["Play again", function () { relaunch(function () { startSurvival(id, easy); }); }], ["Choose another mode", leave]]);
+    };
+    opt.restart = function () { startSurvival(id, easy); };
+    ui.startRace(opt);
+  }
+  // Elimination: round 1 race (top 5), round 2 survival arena (last 3), round 3 final race. One question before each round.
+  async function startElim(easy) {
+    var h = H(), qs = [];
+    try { qs = await GR.qs.pick(3, null); } catch (e) { qs = []; }
+    if (qs.length < 3) { h.toast("Not enough questions yet. Try again in a moment.", "error", 4000); return; }
+    var courses = shuf(["e1", "e2"]), E = { easy: easy, bots: makeBots(easy), qs: qs, round: 0, plan: [{ map: courses[0], kind: "race", keep: 5 }, { map: shuf(["spin", "yard"])[0], kind: "survival", keep: 3 }, { map: courses[1], kind: "race", keep: 0 }] };
+    setMstat(function (s) { s.elim = s.elim || {}; s.elim.played = (s.elim.played || 0) + 1; });
+    elimAsk(E);
+  }
+  // the question before a round, on its own screen (the round loads after it)
+  function elimAsk(E) {
+    var R = E.plan[E.round], q = E.qs[E.round], wrap = document.createElement("div"); wrap.className = "grx-stage grx-ask"; document.body.appendChild(wrap); document.body.classList.add("grx-playing");
+    var prize = R.kind === "survival" ? "a shield that saves you from one fall" : "a head start: the other runners wait 1.5 seconds";
+    wrap.innerHTML = '<div class="grx-results"><div class="grx-res"><h2>Round ' + (E.round + 1) + '</h2><div class="grx-rank">' + (R.kind === "survival" ? "Survival arena · the last 3 standing go through" : R.keep ? "Race · the first " + R.keep + " to finish go through" : "Final race · the winner takes the crown") + ' · ' + (E.bots.length + 1) + ' runners</div>' +
+      '<div class="grx-ask-q"><em>Answer right for ' + esc(prize) + '</em><b>' + esc(q.prompt) + '</b><div class="grx-qo">' + q.options.map(function (t, i) { return '<button type="button" data-i="' + i + '"><i>' + "ABC"[i] + '</i>' + esc(t) + '</button>'; }).join("") + '</div></div><p class="grx-ask-fb" hidden></p><div class="grx-acts"><button class="grx-btn" type="button" data-quit>Leave Elimination</button></div></div></div>';
+    var done = false;
+    wrap.querySelector("[data-quit]").addEventListener("click", function () { wrap.remove(); document.body.classList.remove("grx-playing"); tab = "maps"; draw(); });
+    wrap.querySelectorAll("[data-i]").forEach(function (b) { b.addEventListener("click", function () {
+      if (done) return; done = true; var i = +b.dataset.i, ok = i === q.correct, fb = wrap.querySelector(".grx-ask-fb");
+      b.classList.add(ok ? "ok" : "bad"); if (!ok) wrap.querySelector('[data-i="' + q.correct + '"]').classList.add("ok");
+      fb.hidden = false; fb.className = "grx-ask-fb " + (ok ? "ok" : "bad"); fb.textContent = ok ? (R.kind === "survival" ? "Right! You start with a shield." : "Right! You get a head start.") : "Not quite. The answer is: " + q.options[q.correct];
+      setTimeout(function () { wrap.remove(); elimRound(E, { q: q, ok: ok, a: q.options[i] }); }, ok ? 1300 : 2300);
+    }); });
+  }
+  function elimRound(E, pre) {
+    var R = E.plan[E.round];
+    var rules = { kind: R.kind, bots: E.bots, keep: R.keep || 0 };
+    if (R.kind === "survival") { rules.time = 90; rules.quiz = []; rules.shield = pre.ok; } else if (pre.ok) rules.headStart = 1.5;
+    var opt = { map: R.map, topic: null, easy: E.easy, match: "elimination", rules: rules, pre: pre, logExtra: { round: E.round + 1 } };
+    opt.restart = function () { relaunch(function () { elimRound(E, pre); }); };
+    opt.onDone = function (res, map) {
+      var st = res.standings || [], me = st.filter(function (r) { return r.me; })[0] || {}, last = E.round === 2, through, alive;
+      if (R.kind === "survival") { alive = st.filter(function (r) { return !r.out; }); through = alive.length > R.keep ? alive : st.slice(0, R.keep).filter(function (r) { return !r.out; }); }   // time up with more standing: all of them go on
+      else through = R.keep ? st.slice(0, R.keep) : st.slice(0, 1);
+      var ok = through.some(function (r) { return r.me; }), won = last && me.place === 1;
+      setMstat(function (s) { s.elim = s.elim || {}; s.elim.best = Math.max(s.elim.best || 0, last ? 3 : ok ? E.round + 2 : E.round + 1);   /* the furthest round reached: 1, 2 or 3 (the final) */ if (won) s.elim.wins = (s.elim.wins || 0) + 1; });
+      logDone(res, 0, last ? (won ? "done" : "fail") : ok ? "done" : "fail", { match: "elimination", round: E.round + 1, place: me.place });
+      var names = through.map(function (r) { return r.name; });
+      var title = last ? (won ? "You won!" : "Final: " + ord(me.place)) : ok ? "You're through!" : "Eliminated!";
+      var big = R.kind === "survival" ? Math.round(res.survivedMs / 1000) + " s" : me.ord >= 0 ? (me.ms / 1000).toFixed(1) + " s" : "";
+      var acts = [];
+      if (!last && ok) acts.push(["Next round", function () { E.bots = E.bots.filter(function (b) { return names.indexOf(b.name) >= 0; }); E.round++; relaunch(function () { elimAsk(E); }); }]);
+      acts.push(["Play again", function () { relaunch(function () { startElim(E.easy); }); }]); acts.push(["Choose another mode", leave]);
+      if (won) try { H().confetti(60); } catch (e) {}
+      modeResults(title, big, won ? "CHAMPION" : "", [[ord(me.place), "Place of " + st.length], ["Round " + (E.round + 1), R.kind === "survival" ? "Arena" : last ? "Final" : "Race"]].concat(res.coinsTotal ? [[res.coins + "/" + res.coinsTotal, "Coins"]] : []),
+        standHtml(st, last ? 0 : R.keep, R.kind) + '<div class="grx-rank">' + esc(map.name) + ' · Elimination' + (E.easy ? " · Easy parkour" : "") + '</div>', acts);
+    };
+    ui.startRace(opt);
+  }
+
   function mapsHtml() {
-    var h = H(), p = pref(), mode = p.mode || "topic", easy = !!p.easy, best = pbs(), n = net();
+    var h = H(), p = pref(), mode = p.mode || "topic", easy = !!p.easy, best = pbs(), n = net(), gm = p.gm || "race";
+    if (gm !== "race" && GMODES.some(function (m) { return m[0] === gm; })) return modeHtml(gm);
     var opt = function (attr, val, on, ic, t, d) { return '<button type="button" class="gr-opt' + (on ? " on" : "") + '" ' + attr + '="' + val + '" aria-pressed="' + on + '"><b>' + ic + esc(t) + "</b><span>" + esc(d) + "</span></button>"; };
-    var head = '<div class="gr-sec" style="margin-top:6px"><h2>How do you want to play?</h2><p class="gr-sub">Practice maps do not count for the weekly leaderboard. Your best time on each map is saved on this phone.</p>' +
+    var head = '<div class="gr-sec" style="margin-top:6px"><h2>How do you want to play?</h2><p class="gr-sub">Practice maps do not count for the weekly leaderboard. Your best time on each map is saved on this phone.</p>' + gmRow("race") +
       '<h3 class="gr-unit" style="margin-top:4px">Learning mode</h3><div class="gr-opts" role="group" aria-label="Learning mode">' +
       opt("data-mode", "topic", mode === "topic", "", "Topic maps", "Grammar and vocabulary at your level.") + opt("data-mode", "book", mode === "book", "", "Book mode", "Pick your grade, unit and lesson.") + '</div>' +
       '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' +
@@ -280,6 +450,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     }).join("") + "</div>";
   }
   function bindMaps(app) {
+    bindModes(app);
     app.querySelectorAll("[data-mode]").forEach(function (b) { b.addEventListener("click", function () { setPref("mode", b.dataset.mode); draw(); }); });
     app.querySelectorAll("[data-world]").forEach(function (b) { b.addEventListener("click", function () { setPref("world", +b.dataset.world); draw(); }); });
     app.querySelectorAll("[data-easy]").forEach(function (b) { b.addEventListener("click", function () { setPref("easy", b.dataset.easy === "1"); draw(); }); });
@@ -290,7 +461,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* ---------- shared states ---------- */
@@ -372,18 +543,21 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     if (practice) { try { await loadMapFiles(opt.map); map = GR.maps[opt.map]; } catch (e) { exitStage(); h.toast("Could not load this map. Check your connection.", "error", 4500); return; } }
     var qs = [];
     // epz-patch:grvq — Grammar and Vocabulary only, at the student's level (gaterush/questions.js); Book mode keeps the chosen lesson's grammar and vocabulary
-    try { qs = practice && opt.book ? n.pickLesson(opt.book.u, opt.book.l, map.gates) : await GR.qs.pick(map.gates, practice ? opt.topic : null); } catch (e) { qs = []; }
+    // match modes (epz-patch:modes): a survival arena asks its questions during the round (opt.rules.quiz); elimination race courses have no gates
+    var need = opt.rules && opt.rules.kind === "survival" ? (opt.rules.quiz || []).length : map.gates;
+    try { qs = !need ? [] : practice && opt.book ? n.pickLesson(opt.book.u, opt.book.l, need) : await GR.qs.pick(need, practice ? opt.topic : null); } catch (e) { qs = []; }
     if (!stage) { racing = false; return; }
-    if (qs.length < map.gates) { exitStage(); h.toast("Not enough questions for this map yet.", "error", 4500); return; }
-    raceQs = qs;
+    if (qs.length < need) { exitStage(); h.toast("Not enough questions for this map yet.", "error", 4500); return; }
+    raceQs = qs.concat(opt.pre ? [opt.pre.q] : []);
     var runPromise = practice ? null : n.startRun();
-    log("begin", { mode: "gaterush", skill: "mix", topic: practice ? (opt.book ? "Book " + opt.book.u + " · " + opt.book.l : (map.name || opt.map)) : "Weekly race", level: practice ? "practice" : "race", extra: { map: practice ? opt.map : "fort", easy: opt.easy ? 1 : 0, lv: opt.book ? "book" : GR.qs.level() } });
+    log("begin", { mode: "gaterush", skill: "mix", topic: practice ? (opt.book ? "Book " + opt.book.u + " · " + opt.book.l : (map.name || opt.map)) : "Weekly race", level: practice ? "practice" : "race", extra: Object.assign({ map: practice ? opt.map : "fort", easy: opt.easy ? 1 : 0, lv: opt.book ? "book" : GR.qs.level(), match: opt.match || "race" }, opt.logExtra || {}) });
+    if (opt.pre) log("answer", opt.pre.ok, opt.pre.q.prompt, opt.pre.a, opt.pre.q.options[opt.pre.q.correct], opt.pre.q.skill || "grammar");   // the question asked before this round
     stage.innerHTML = "";
     try {
       var cfg = h.avatarCfg();
-      game = GR.Game({ T: T, host: h, container: stage, map: map, questions: qs, cfg: cfg, colors: h.colors(cfg), easy: !!opt.easy,
-        onFinish: function (res) { practice ? onPractice(res, opt, map) : onFinish(res, runPromise); },
-        onRestart: function () { logQuit(); disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); ui.startRace(opt); },
+      game = GR.Game({ T: T, host: h, container: stage, map: map, questions: qs, cfg: cfg, colors: h.colors(cfg), easy: !!opt.easy, rules: opt.rules, playerName: "You",
+        onFinish: function (res) { if (opt.onDone) { if (opt.pre) { res.answers = [{ q: opt.pre.q.prompt, ok: opt.pre.ok, a: opt.pre.a, r: opt.pre.q.options[opt.pre.q.correct], pre: 1 }].concat(res.answers || []); res.correct += opt.pre.ok ? 1 : 0; res.wrong += opt.pre.ok ? 0 : 1; res.total += 1; } opt.onDone(res, map); } else practice ? onPractice(res, opt, map) : onFinish(res, runPromise); },
+        onRestart: function () { logQuit(); disposeGame(); racing = false; stage.remove(); stage = null; document.body.classList.remove("grx-playing"); opt.restart ? opt.restart() : ui.startRace(opt); },
         onExit: function () { exitStage(); } });
       game.start(); /[?&]grdebug/.test(location.search) && (GR.game = game);
     } catch (e) { console.error(e); exitStage(); h.toast("Gate Rush could not start on this device.", "error", 4500); }
@@ -391,10 +565,10 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   // epz-patch:log — each race is saved for the Teacher panel (see epz-patch:log in index.html)
   function log(a, b, c) { try { window.epzLog && window.epzLog(a, b, c); } catch (e) {} }
   function logQuit() { try { var R = game && game.debug && game.debug.R; log("end", "quit", R ? { correct: R.correct, wrong: R.wrong, extra: { coins: R.coins, hits: R.hits, stage: R.correct + R.wrong } } : null); } catch (e) {} }
-  function logDone(res, score) {
+  function logDone(res, score, outcome, extra) {
     var skillOf = function (p) { var q = raceQs.filter(function (x) { return x.prompt === p; })[0]; return q && q.skill || "grammar"; };
-    (res.answers || []).forEach(function (a) { log("answer", a.ok, a.q, a.a, a.r, skillOf(a.q)); });
-    log("end", "done", { correct: res.correct, wrong: res.wrong, score: score, extra: { coins: res.coins, coinsTotal: res.coinsTotal, hits: res.hits, falls: res.falls, time_ms: res.timeMs, total: res.total, stage: res.total, finish: 1 } });
+    (res.answers || []).forEach(function (a) { if (!a.pre) log("answer", a.ok, a.q, a.a, a.r, skillOf(a.q)); });   /* a question asked before a round was logged when the round began */
+    log("end", outcome || "done", { correct: res.correct, wrong: res.wrong, score: score, extra: Object.assign({ coins: res.coins, coinsTotal: res.coinsTotal, hits: res.hits, falls: res.falls, time_ms: res.timeMs, total: res.total, stage: res.total, finish: outcome === "fail" ? 0 : 1 }, extra || {}) });
   }
   function disposeGame() { try { game && game.dispose(); } catch (e) {} game = null; }
   function exitStage() {

@@ -147,7 +147,7 @@
     function dynBox(sx, sy, sz, color, extra) { var m = new T.Mesh(boxGeo(sx, sy, sz), matFor(color, extra)); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; }
 
     /* ---------- world containers ---------- */
-    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [];
+    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [], dangers = [], spawns = [], sweeps = [];
     var simT = 0, finishF = 0, startPos = { x: 0, y: 0, z: 0 }, stamp = 0, S = null;
     function mkSolid(minx, maxx, miny, maxy, minz, maxz, extra) {
       var s = Object.assign({ minx: minx, maxx: maxx, miny: miny, maxy: maxy, minz: minz, maxz: maxz, on: true, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, stamp: 0 }, extra || {});
@@ -196,7 +196,7 @@
         var m = dynBox(d.w, d.th, d.d, d.color), s = mkSolid(d.x - d.w / 2, d.x + d.w / 2, d.y - d.th, d.y, -d.f - d.d / 2, -d.f + d.d / 2, { mesh: m, kind: "faller" });
         var st = { s: "idle", t: 0, vy: 0, dy: 0 }; m.position.set(d.x, d.y - d.th / 2, -d.f); gridAdd(s); solids.push(s);
         updaters.push(function (dt) {
-          if (st.s === "idle") { m.position.y = d.y - d.th / 2; m.scale.setScalar(Math.min(1, m.scale.x + dt * 5)); if (S && S.gs === s) { st.s = "shake"; st.t = 0; } }
+          if (st.s === "idle") { m.position.y = d.y - d.th / 2; m.scale.setScalar(Math.min(1, m.scale.x + dt * 5)); if (anyOn(s)) { st.s = "shake"; st.t = 0; } }
           else if (st.s === "shake") { st.t += dt; m.position.x = d.x + (Math.random() - 0.5) * 0.09; if (st.t > 0.6) { st.s = "fall"; st.t = 0; st.vy = 0; s.on = false; } }
           else if (st.s === "fall") { st.t += dt; st.vy -= 30 * dt; m.position.y += st.vy * dt; m.rotation.x += dt * 0.8; if (st.t > 2.4) { st.s = "gone"; st.t = 0; m.visible = false; } }
           else if (st.s === "gone") { st.t += dt; if (st.t > 2.2) { st.s = "idle"; s.on = true; m.visible = true; m.rotation.set(0, 0, 0); m.position.set(d.x, d.y - d.th / 2, -d.f); m.scale.setScalar(0.2); } }
@@ -335,25 +335,34 @@
         var per = d.period, top = d.y + d.h, head = new T.Group(); scene.add(head);
         var hb = dynBox(d.w, 1.2, d.d, d.color || "#5B6670"); scene.remove(hb); hb.position.y = 0.6; head.add(hb);
         var st = dynBox(d.w + 0.06, 0.26, d.d + 0.06, "#F2B632"); scene.remove(st); st.position.y = 0.3; head.add(st);
-        var rod = dynBox(0.7, 30, 0.7, "#2A2F36"); scene.remove(rod); rod.position.y = 1.2 + 15; head.add(rod);
+        if (!d.bare) { var rod = dynBox(0.7, 30, 0.7, "#2A2F36"); scene.remove(rod); rod.position.y = 1.2 + 15; head.add(rod); }   /* d.bare: no rod or cap (arena crushers hang free so they do not hide the view) */
         var shm = new T.MeshBasicMaterial({ color: "#E5484D", transparent: true, opacity: 0, depthWrite: false }); mats["crs" + Math.random()] = shm;
         var shadow = new T.Mesh(boxGeo(d.w, 0.04, d.d), shm); shadow.position.set(d.x, d.y + 0.04, -d.f); scene.add(shadow);
-        decoBatch.box(d.x, top + 2.6, -d.f, d.w + 0.8, 0.8, d.d + 0.8, "#2A2540");
-        var c = { yb: top, live: false };
+        if (!d.bare) decoBatch.box(d.x, top + 2.6, -d.f, d.w + 0.8, 0.8, d.d + 0.8, "#2A2540");
+        // d.manual: it waits until the map fires it (arenas), with a longer warning (d.warn seconds); otherwise it runs on its own period
+        var c = { yb: top, live: false, fired: -1, e: -1 }, W = d.manual ? (d.warn || 1.1) : 0.6;
         updaters.push(function () {
-          var t = (simT + d.phase) % per, U = per - 1.6, yb;
-          if (t < U) { yb = top; c.live = false; shm.opacity = 0; head.position.x = d.x; }
-          else if (t < U + 0.6) { yb = top; c.live = false; shm.opacity = 0.25 + 0.25 * Math.sin(t * 40); head.position.x = d.x + Math.sin(simT * 70) * 0.06; }   // warning
-          else if (t < U + 0.75) { yb = top - (top - d.y) * (t - U - 0.6) / 0.15; c.live = true; shm.opacity = 0.5; }   // slam
-          else if (t < U + 1.2) { yb = d.y; c.live = true; shm.opacity = 0.3; if (S && !c.thud) { c.thud = true; if (Math.abs(S.z + d.f) < 18) burst(d.x, d.y + 0.2, -d.f, 8, ["#D9DDE2", "#FFFFFF"], 3, 0.2, 0.5, 2); } }
-          else { yb = d.y + (top - d.y) * (t - U - 1.2) / 0.4; c.live = false; shm.opacity = 0; c.thud = false; }
+          var e, yb;
+          if (d.manual) { e = c.fired >= 0 ? simT - c.fired : -1; if (e > W + 1.0) { c.fired = -1; e = -1; } }
+          else e = (simT + d.phase) % per - (per - 1.6);
+          c.e = e;
+          if (e < 0 || e >= W + 1.0) { yb = top; c.live = false; shm.opacity = 0; head.position.x = d.x; c.thud = false; }
+          else if (e < W) { yb = top; c.live = false; shm.opacity = 0.25 + 0.25 * Math.sin(simT * 40); head.position.x = d.x + Math.sin(simT * 70) * 0.06; }   // warning
+          else if (e < W + 0.15) { yb = top - (top - d.y) * (e - W) / 0.15; c.live = true; shm.opacity = 0.5; }   // slam
+          else if (e < W + 0.6) { yb = d.y; c.live = true; shm.opacity = 0.3; if (S && !c.thud) { c.thud = true; if (Math.abs(S.z + d.f) < 18) burst(d.x, d.y + 0.2, -d.f, 8, ["#D9DDE2", "#FFFFFF"], 3, 0.2, 0.5, 2); } }
+          else { yb = d.y + (top - d.y) * (e - W - 0.6) / 0.4; c.live = false; shm.opacity = 0; }
           c.yb = yb; head.position.set(head.position.x, yb, -d.f);
         });
+        dangers.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: -d.f - d.d / 2, z1: -d.f + d.d / 2, act: function () { return c.e >= 0 && c.e < W + 0.6; } });
         hazards.push(function (p, out) {
           if (!c.live || p.x + PR < d.x - d.w / 2 || p.x - PR > d.x + d.w / 2 || p.z + PR < -d.f - d.d / 2 || p.z - PR > -d.f + d.d / 2) return false;
           if (p.y + PH < c.yb || p.y - PH > c.yb + 1.2) return false;
-          out.x = d.x ? -Math.sign(d.x) : (p.x >= d.x ? 1 : -1); out.z = 0.35; out.f = 9; return true;   // thrown toward the middle of the course, never over the rail
+          // thrown toward the middle (of the course, or of an arena centred on d.cx, d.cf), never over the rail
+          if (d.cf !== undefined) { out.x = d.cx - p.x; out.z = -d.cf - p.z; if (Math.abs(out.x) + Math.abs(out.z) < 0.5) { out.x = 1; out.z = 0; } if (d.away) { out.x = -out.x; out.z = -out.z; } }   /* d.away: an arena crusher throws you outward, toward the edge */
+          else { out.x = d.x ? -Math.sign(d.x) : (p.x >= d.x ? 1 : -1); out.z = 0.35; }
+          out.f = d.force || 9; return true;
         });
+        return { fire: function () { if (c.fired < 0) c.fired = simT; }, busy: function () { return c.fired >= 0; } };
       },
       // collapsing bridge: once you step on it, the planks drop one after another from the start: keep running
       collapse: function (d) {   // d: { x, y, f0, n, w, seg, delay, color, color2 }
@@ -364,7 +373,7 @@
         }
         function reset() { st.on = false; pl.forEach(function (q) { q.s.on = true; q.m.visible = true; q.m.rotation.set(0, 0, 0); q.m.position.set(d.x, d.y - 0.25, -q.fc); }); }
         updaters.push(function (dt) {
-          if (!st.on) { if (S && S.gs && pl.some(function (q) { return S.gs === q.s; })) { st.on = true; st.t = 0; } return; }
+          if (!st.on) { if (pl.some(function (q) { return anyOn(q.s); })) { st.on = true; st.t = 0; } return; }
           st.t += dt;
           pl.forEach(function (q, i) {
             var lt = st.t - i * d.delay;
@@ -408,9 +417,10 @@
         var beams = [], nb = Math.max(1, Math.round((d.y1 - d.y0) / 0.45));
         for (var i = 0; i < nb; i++) { var m = new T.Mesh(boxGeo(10, 0.1, 0.1), bm); m.position.set(0, y0 + (nb === 1 ? (y1 - y0) / 2 : i * (y1 - y0) / (nb - 1)), -d.f); scene.add(m); beams.push(m); }
         [-1, 1].forEach(function (sd) { decoBatch.box(sd * 5.3, d.y + (d.y1 + 0.4) / 2, -d.f, 0.6, d.y1 + 0.4, 0.6, "#2A2F36"); decoBatch.box(sd * 5.05, y0 + (y1 - y0) / 2, -d.f, 0.12, y1 - y0 + 0.2, 0.3, "#FF8FA3", 0); });
-        var L = { on: false };
+        var L = { on: false, warn: false };
+        dangers.push({ x0: -5, x1: 5, z0: -d.f - 0.5, z1: -d.f + 0.5, low: d.y1 < 1, act: function () { return L.on || L.warn; } });
         updaters.push(function () {
-          var t = (simT + d.phase) % d.period, warn = t > d.period - 0.6; L.on = t < d.on;
+          var t = (simT + d.phase) % d.period, warn = t > d.period - 0.6; L.on = t < d.on; L.warn = warn;
           var vis = L.on || (warn && Math.floor(t * 10) % 2 === 0); bm.opacity = L.on ? 0.85 : 0.3;
           beams.forEach(function (m) { m.visible = vis; m.scale.y = m.scale.z = L.on ? 1 + Math.sin(simT * 30) * 0.15 : 0.6; });
         });
@@ -436,6 +446,46 @@
           blades.rotation.y += dt * 16; acc += dt;
           if (acc > 0.12 && S && Math.abs(S.z + d.f) < 40) { acc = 0; spawn(d.x + (Math.random() - 0.5) * d.hw * 1.6, d.y + 0.2, -d.f + (Math.random() - 0.5) * d.hd * 1.6, 0, 7 + Math.random() * 3, 0, 0.12, "#FFFFFF", (d.top - d.y) / 8, 0); }
         });
+      },
+      // ---- epz-patch:arenas (stage 3) -------------------------------------------------------------------
+      raceTime: function () { return R ? R.rawMs / 1000 : 0; },   // seconds since GO (0 before the race starts)
+      alert: function (title, sub) { if (state === "race") { banner("bad", title, sub || "", 1.3); sfx.wrong(); } },   // a special event: one second of warning
+      tick: function (fn) { updaters.push(function (dt) { fn(R ? R.rawMs / 1000 : 0, dt); }); },   // a map's own timeline (arena waves)
+      spawn: function (x, y, f) { spawns.push({ x: x, y: y, z: -f }); },   // start spots for the bots
+      // spin bar: a bar turning round a post, low enough to jump; d.wfn(t) gives its turn speed at race time t, d.from when it rises up
+      spinbar: function (d) {   // d: { x, f, y, len, h, wfn, from, phase, color }
+        var g = new T.Group(); g.position.set(d.x, d.y, -d.f); scene.add(g);
+        var arm = new T.Group(), hh = d.h === undefined ? 0.5 : d.h; g.add(arm);
+        var bar = dynBox(d.len * 2, 0.5, 0.5, d.color || "#E5484D"); scene.remove(bar); bar.position.y = hh; arm.add(bar);
+        [-1, 1].forEach(function (k) { var cap = dynBox(0.9, 0.62, 0.62, "#FFFFFF"); scene.remove(cap); cap.position.set(k * (d.len - 0.45), hh, 0); arm.add(cap); });
+        B.block(d.x - 0.6, d.x + 0.6, d.f - 0.6, d.f + 0.6, d.y, d.y + 1.6, "#2A2540");
+        var hz = { a: d.phase || 0, live: !d.from, rise: d.from ? 0 : 1, w: 0, x: d.x, z: -d.f, y: d.y, len: d.len }; sweeps.push(hz);
+        updaters.push(function (dt) {
+          var t = R ? R.rawMs / 1000 : 0;
+          if (!hz.live && t >= d.from) hz.live = true;
+          hz.rise = hz.live ? Math.min(1, hz.rise + dt * 1.5) : 0; arm.scale.set(hz.rise || 0.001, hz.rise || 0.001, hz.rise || 0.001);
+          hz.w = hz.live ? (d.wfn ? d.wfn(t) : 1) : 0; hz.a += hz.w * dt; arm.rotation.y = -hz.a;
+        });
+        hazards.push(function (p, out) {
+          if (hz.rise < 0.9 || p.y - PH > d.y + hh + 0.4 || p.y + PH < d.y + hh - 0.4) return false;
+          var dx = Math.cos(hz.a), dz = Math.sin(hz.a), rx = p.x - d.x, rz = p.z + d.f, t = clamp(rx * dx + rz * dz, -d.len, d.len);
+          var ex = p.x - (d.x + dx * t), ez = p.z - (-d.f + dz * t), dd = Math.sqrt(ex * ex + ez * ez); if (dd > PR + 0.28) return false;
+          var l = dd || 1, w = d.wfn ? Math.sign(d.wfn(R ? R.rawMs / 1000 : 0)) || 1 : 1; out.x = ex / l * 0.6 + (-dz) * w * 0.4; out.z = ez / l * 0.6 + dx * w * 0.4; out.f = d.force || 10; return true;
+        });
+        return hz;
+      },
+      // drop tile: an arena floor tile that shakes, then falls away for good at race time d.at
+      droptile: function (d) {   // d: { x, f, y, w, d, th, at, color }
+        var th = d.th || 1, m = dynBox(d.w - 0.06, th, d.d - 0.06, d.color || "#D9DDE2"), s = mkSolid(d.x - d.w / 2, d.x + d.w / 2, d.y - th, d.y, -d.f - d.d / 2, -d.f + d.d / 2, { mesh: m, kind: "drop" });
+        m.position.set(d.x, d.y - th / 2, -d.f); gridAdd(s); solids.push(s); var fy = 0;
+        dangers.push({ x0: d.x - d.w / 2, x1: d.x + d.w / 2, z0: -d.f - d.d / 2, z1: -d.f + d.d / 2, drop: true, act: function () { var t = R ? R.rawMs / 1000 : 0; return t > d.at - 2.2 && s.on; } });
+        updaters.push(function (dt) {
+          var t = R ? R.rawMs / 1000 : 0;
+          if (t < d.at - 1.5) return;
+          if (t < d.at) { m.position.x = d.x + (Math.random() - 0.5) * 0.08; m.position.y = d.y - th / 2 - (Math.floor(t * 8) % 2 ? 0.05 : 0); return; }
+          if (s.on) { s.on = false; fy = 0; } fy -= 30 * dt; m.position.y += fy * dt; m.rotation.x += dt; if (m.position.y < d.y - 40) m.visible = false;
+        });
+        return s;
       },
       coin: function (x, y, f) { coins.push({ x: x, y: y, z: -f, got: false }); },
       coinLine: function (x0, y0, f0, x1, y1, f1, n) { for (var i = 0; i < n; i++) { var t = n === 1 ? 0 : i / (n - 1); B.coin(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, f0 + (f1 - f0) * t); } },
@@ -682,7 +732,7 @@
         burst(s.cx, s.miny + 2, s.cz, 16, ["#FFE08A", "#FFFFFF"], 5, 0.14, 0.8, 5, 8);
         if (g.first === idx) { sfx.correct(); av.mood("happy", 1.6); p.celebrate = 0.9; if (p.grounded) { p.vy = 7; p.grounded = false; } banner("ok", "Correct!", g.q.explanation ? esc(g.q.explanation) : "", 2.4); elQ.hidden = true; }
         else { banner("ok", "Door open!", "", 1.6); elQ.hidden = true; }
-        g.state = "done";
+        g.state = "done"; splitAt(g);
         return "break";
       }
       if (p.doorCd <= 0) {
@@ -696,33 +746,36 @@
 
     /* ---------- physics ---------- */
     var cand = [];
-    function near() {
-      cand.length = 0; stamp++;
-      var c0 = Math.floor((p.z - 1) / CELL), c1 = Math.floor((p.z + 1) / CELL);
+    // collision works for any runner b (the player p by default; the bots use the same rules, epz-patch:bots)
+    function near(b) {
+      b = b || p; cand.length = 0; stamp++;
+      var c0 = Math.floor((b.z - 1) / CELL), c1 = Math.floor((b.z + 1) / CELL);
       for (var c = c0; c <= c1; c++) { var a = grid[c]; if (a) for (var i = 0; i < a.length; i++) { var s = a[i]; if (s.stamp !== stamp) { s.stamp = stamp; cand.push(s); } } }
       for (var j = 0; j < dyn.length; j++) cand.push(dyn[j]);
     }
-    function overlaps(s) { return p.x + PR > s.minx && p.x - PR < s.maxx && p.y + PH > s.miny && p.y - PH < s.maxy && p.z + PR > s.minz && p.z - PR < s.maxz; }
-    function collide(axis) {
+    function overlaps(s, b) { b = b || p; return b.x + PR > s.minx && b.x - PR < s.maxx && b.y + PH > s.miny && b.y - PH < s.maxy && b.z + PR > s.minz && b.z - PR < s.maxz; }
+    function collide(axis, b) {
+      var q = b || p, me = q === p;
       for (var i = 0; i < cand.length; i++) {
-        var s = cand[i]; if (!s.on || !overlaps(s)) continue;
-        if (s.door) { var r = onDoor(s); if (r === "break") continue; }
-        if (s.hurt && axis !== 1) { hurt(p.x - s.cx, 0.0001, 11); }
+        var s = cand[i]; if (!s.on || !overlaps(s, q)) continue;
+        if (s.door && me) { var r = onDoor(s); if (r === "break") continue; }
+        if (s.hurt && axis !== 1) { if (me) hurt(q.x - s.cx, 0.0001, 11); else botHurt(q, q.x - s.cx, 0.0001, 11); }
         if (axis === 1) {
-          if (p.y >= s.cy - 0.001 && (p.vy - s.vy <= 0.01 || p.y - PH > s.maxy - 0.6)) { p.y = s.maxy + PH; if (p.vy < 0) p.vy = 0; p.grounded = true; p.gs = s; }
-          else { p.y = s.miny - PH; if (p.vy > 0) p.vy = 0; }
+          if (q.y >= s.cy - 0.001 && (q.vy - s.vy <= 0.01 || q.y - PH > s.maxy - 0.6)) { q.y = s.maxy + PH; if (q.vy < 0) q.vy = 0; q.grounded = true; q.gs = s; }
+          else { q.y = s.miny - PH; if (q.vy > 0) q.vy = 0; }
         } else {
-          var feet = p.y - PH;
+          var feet = q.y - PH;
           if (!s.door && s.maxy - feet < 0.02) continue;   // the floor we stand on (feet a hair inside it) is never a wall: a hit that launches you up must not push you out sideways
-          if (!s.door && s.maxy - feet <= STEP && s.maxy - feet > 0 && p.vy <= 0.5) { p.y = s.maxy + PH; p.grounded = true; p.gs = s; continue; }
-          if (axis === 0) { if (p.x < s.cx) p.x = s.minx - PR; else p.x = s.maxx + PR; if (p.vx * (p.x - s.cx) > 0) p.vx = 0; }
-          else { if (p.z < s.cz) p.z = s.minz - PR; else p.z = s.maxz + PR; if (p.vz * (p.z - s.cz) > 0) p.vz = 0; }
+          if (!s.door && s.maxy - feet <= STEP && s.maxy - feet > 0 && q.vy <= 0.5) { q.y = s.maxy + PH; q.grounded = true; q.gs = s; continue; }
+          if (axis === 0) { if (q.x < s.cx) q.x = s.minx - PR; else q.x = s.maxx + PR; if (q.vx * (q.x - s.cx) > 0) q.vx = 0; }
+          else { if (q.z < s.cz) q.z = s.minz - PR; else q.z = s.maxz + PR; if (q.vz * (q.z - s.cz) > 0) q.vz = 0; }
         }
       }
     }
     var kb = { x: 0, z: 0 };
     function simStep(h) {
       lastDt = h; simT += h;
+      if (state === "race" || state === "finish" || state === "count" || state === "out") stepBots(h);
       updaters.forEach(function (u) { u(h); });
       p.inv = Math.max(0, p.inv - h); p.stun = Math.max(0, p.stun - h); p.doorCd = Math.max(0, p.doorCd - h); p.celebrate = Math.max(0, p.celebrate - h);
       if (state === "race" || state === "finish" || state === "count") {
@@ -794,7 +847,7 @@
         if (state === "race") { for (var hi = 0; hi < hazards.length; hi++) { if (hazards[hi](p, kb)) { if (kb.back) { kb.back = false; if (p.bump <= 0 && p.inv <= 0) { p.dive = false; p.rec = 0; p.stun = 0.3; p.stg = STG_T; p.kick = null; p.vx = clamp(p.vx, -3, 3); p.vz = KNOCK_V * (kb.z >= 0 ? 1 : -1); p.vy = 3.5; p.grounded = false; p.gs = null; p.bump = 0.5; sfx.wrong(); burst(p.x, p.y, p.z - 0.3, 6, ["#FF3B5C", "#FFFFFF"], 2.5, 0.12, 0.4, 3); } } else if (kb.soft) { kb.soft = false; if (p.bump <= 0) { var sx = Math.abs(kb.x) < .5 ? (kb.x < 0 ? -.5 : .5) : kb.x; p.vx = sx * 10; p.vz = kb.z * 6;   /* a head-on hit glances you off to the side, so you are not bounced back again and again */ p.vy = Math.max(p.vy, 4); p.grounded = false; p.gs = null; p.dive = false; p.bump = 0.3; sfx.pad(); } } else { hurt(kb.x, kb.z, kb.f || 12); kb.f = 0; } break; } } }
         p.bump = Math.max(0, (p.bump || 0) - h);   // a bumper bounce counts once
         // void
-        if (p.y < -13 && state === "race") respawn();
+        if (p.y < -13 && state === "race") { if (SURV) survFall(); else respawn(); }
         // facing
         if (state !== "finish" && (Math.abs(p.vx) > 0.6 || Math.abs(p.vz) > 0.6) && p.stun <= 0) { var want = Math.atan2(p.vx, p.vz), d = angDiff(p.face, want); p.turn = clamp(d * 2, -1, 1); p.face += d * Math.min(1, 16 * h); } else p.turn = damp(p.turn, 0, 10, h);
       }
@@ -803,6 +856,298 @@
       var cp = checkpoints[Math.max(0, p.cp)] || { x: startPos.x, y: startPos.y, z: startPos.z };
       sfx.fall(); R.falls++; addPenalty(2000); banner("bad", "Splash!", "Back to the last checkpoint. +2s", 1.8);
       p.x = cp.x || 0; p.y = cp.y + PH + 0.3; p.z = cp.z; p.vx = p.vy = p.vz = 0; p.dive = false; p.canDive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.4; p.inv = 1.5; p.gs = null; p.grounded = false; p.cvx = p.cvz = p.pvx = p.pvz = 0; p.stb = 0; p.hitAir = false; p.down = 0; p.skid = 0; camSnap = true; fade = 1; fadeDir = -1; av.mood("wow", 0.8);
+    }
+
+    /* =====================================================================  match rules, bots, ghost (epz-patch:modes)
+       o.rules: { kind: "race" | "survival", bots: [{ name, cfg, colors, color, skill 0..1 }], keep (qualifying places / survivors),
+                  time (survival seconds), quiz: [race seconds] (survival questions), headStart (s the bots wait after GO),
+                  record (keep this run's track), ghost: { step, frames: [[x, y, z, face]] }, splits: [ms at each gate] } */
+    var RU = o.rules || {}, SURV = RU.kind === "survival", bots = [], finishers = [], kbB = { x: 0, z: 0 }, ghost = null, ghostMats = [];
+    p.shield = RU.shield ? 1 : 0; R.track = []; R.splits = []; R.qi = 0; R.out = false;
+    function anyOn(s) { if (S && S.gs === s) return true; for (var i = 0; i < bots.length; i++) if (bots[i].gs === s && !bots[i].out) return true; return false; }
+    function nameTag(name, color) {
+      var c = document.createElement("canvas"); c.width = 256; c.height = 64; var g = c.getContext("2d");
+      g.font = "900 30px system-ui, sans-serif"; var w = Math.min(244, g.measureText(name).width + 28);
+      g.fillStyle = color || "#2A2F36"; g.globalAlpha = 0.85; g.beginPath(); if (g.roundRect) g.roundRect(128 - w / 2, 10, w, 44, 14); else g.rect(128 - w / 2, 10, w, 44); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = "#FFFFFF"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(name, 128, 33);
+      var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; texs.push(t);
+      var m = new T.SpriteMaterial({ map: t, depthWrite: false, transparent: true }); mats["tag" + Math.random()] = m;
+      var sp = new T.Sprite(m); sp.scale.set(1.9, 0.475, 1); return sp;
+    }
+    // a box whose faces use a list of materials is drawn once per face; for the bots, faces that share a material are put together
+    // (same look, about 40% fewer draw calls for 7 extra runners on a phone). Geometries are shared between boxes with the same pattern.
+    var regroupCache = {};
+    function regroup(m) {
+      var mm = m.material, g = m.geometry; if (!Array.isArray(mm) || !g.index || g.groups.length !== mm.length) return;
+      var first = g.groups.map(function (gr) { var mi = gr.materialIndex; for (var j = 0; j < mm.length; j++) if (mm[j] === mm[mi]) return j; return mi; });
+      var key = g.uuid + ":" + first.join(","); if (first.every(function (f, j) { return f === g.groups[j].materialIndex; })) return;
+      var ng = regroupCache[key];
+      if (!ng) {
+        ng = g.clone(); var src = g.index.array, idx = [], order = [];
+        first.forEach(function (f) { if (order.indexOf(f) < 0) order.push(f); });
+        ng.clearGroups();
+        order.forEach(function (f) { var start = idx.length; g.groups.forEach(function (gr, j) { if (first[j] === f) for (var k = gr.start; k < gr.start + gr.count; k++) idx.push(src[k]); }); ng.addGroup(start, idx.length - start, f); });
+        ng.setIndex(idx); geos.push(ng); regroupCache[key] = ng;
+      }
+      m.geometry = ng;
+    }
+    function makeBot(d, i) {
+      var a = GR.avatar(T, d.cfg || {}, d.colors || {}); a.root.traverse(function (m) { if (m.isMesh) { m.castShadow = false; regroup(m); } }); scene.add(a.root);
+      var tag = nameTag(d.name, d.color); tag.position.y = 2.5; a.root.add(tag);
+      var sk = clamp(d.skill === undefined ? 0.6 : d.skill, 0, 1);
+      return { bot: true, i: i, name: d.name, sk: sk, av: a, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, gs: null, face: Math.PI, stun: 0, inv: 0, down: 0, hitAir: false, cp: -1,
+        out: false, done: false, ms: 0, outMs: 0, lane: (Math.random() - 0.5) * 6, laneT: 1 + Math.random() * 2, jumpT: 0, jumpHold: 0, waitT: 0, stuckT: 0, bump: 0, hzT: 0, danger: false, coyote: 0,
+        pvx: 0, pvz: 0, cvx: 0, cvz: 0, wasGround: false, goal: null, goalT: 0, respT: 0, padUp: false, maxsp: MAXSP * (0.86 + 0.13 * sk), turn: 0, ax: 0, ay: 0, dance: i % 4 };
+    }
+    function placeBots() {
+      bots.forEach(function (b, i) {
+        var sp = spawns.length ? spawns[i % spawns.length] : { x: [-3.3, -1.1, 1.1, 3.3][i % 4], y: startPos.y, z: startPos.z + 2 + Math.floor(i / 4) * 2 };
+        b.x = sp.x; b.y = sp.y + PH + 0.05; b.z = sp.z; b.face = Math.PI; b.av.root.position.set(b.x, b.y - PH, b.z);
+      });
+    }
+    // the highest floor under (x, z) that a runner at height feet could stand on or jump to
+    function groundAt(x, z, feet) {
+      var best = null, bs = null, c = grid[Math.floor(z / CELL)];
+      function chk(s) { if (!s.on || s.door || s.hurt) return; if (x > s.minx - 0.05 && x < s.maxx + 0.05 && z > s.minz - 0.05 && z < s.maxz + 0.05 && s.maxy <= feet + 2.3 && s.maxy > feet - 4.5 && (best === null || s.maxy > best)) { best = s.maxy; bs = s; } }
+      if (c) for (var i = 0; i < c.length; i++) chk(c[i]);
+      for (var j = 0; j < dyn.length; j++) chk(dyn[j]);
+      groundAt.s = bs;   /* the floor found, for callers that want its edges */
+      return best;
+    }
+    function dangerAt(x, z) { for (var i = 0; i < dangers.length; i++) { var d = dangers[i]; if (x > d.x0 - PR && x < d.x1 + PR && z > d.z0 - PR && z < d.z1 + PR && d.act()) return d; } return null; }
+    function botHurt(b, dx, dz, f) {
+      if (b.inv > 0 || b.out) return; b.hits = (b.hits || 0) + 1; var l = Math.sqrt(dx * dx + dz * dz) || 1;
+      b.vx = dx / l * f; b.vz = dz / l * f; b.vy = 8.5; b.grounded = false; b.gs = null; b.stun = 0.95; b.inv = 1.7; b.hitAir = true; b.down = 0; b.cvx = b.cvz = 0; b.jumpT = 0;
+      if (Math.abs(b.z - p.z) < 25) { sfx.hit(); burst(b.x, b.y, b.z, 6, ["#FFD93B", "#FFFFFF"], 3, 0.15, 0.5, 5); }
+    }
+    function botThink(b, h) {
+      var ax = 0, ay = 0, jump = false, feet = b.y - PH;
+      if (SURV) {
+        // wander between spots inside the arena, turning back from the edge
+        var A = map.arena || { x: 0, f: -startPos.z, r: 8 };
+        b.goalT -= h; if (!b.goal || b.goalT <= 0) { var ang = Math.random() * 6.283, rr = A.r * (0.25 + Math.random() * 0.55); b.goal = { x: A.x + Math.cos(ang) * rr, z: -A.f + Math.sin(ang) * rr }; if (groundAt(b.goal.x, b.goal.z, feet) === null || dangerAt(b.goal.x, b.goal.z)) { b.goal.x = A.x + Math.cos(ang) * rr * 0.4; b.goal.z = -A.f + Math.sin(ang) * rr * 0.4; } b.goalT = 1.2 + Math.random() * 2.5; }   /* never aim for a missing or shaking tile */
+        var gx = b.goal.x - b.x, gz = b.goal.z - b.z, gl = Math.sqrt(gx * gx + gz * gz);
+        if (gl > 0.6) { ax = gx / gl; ay = -gz / gl; }
+        if (b.grounded && groundAt(b.x + ax * 1.5, b.z - ay * 1.5, feet) === null) { b.goalT = 0; ax = A.x - b.x; ay = -(-A.f - b.z); var l2 = Math.sqrt(ax * ax + ay * ay) || 1; ax /= l2; ay /= l2; }
+      } else {
+        ay = 1;
+        var tx = b.lane;
+        if (b.gs && b.grounded && b.gs.maxx - b.gs.minx < 4.5) tx = (b.gs.minx + b.gs.maxx) / 2;   // a plank or log: keep to its middle
+        // look ahead for the floor we will land on; when there is none in our lane, steer to the nearest one (a pad, a plank, the other lane), aiming for its middle
+        var look = b.grounded ? [2.5, 4, 5.5] : [1.2, 2.5, 4, 5.5];
+        for (var li = 0; li < look.length; li++) {
+          var zz = b.z - look[li], gh = groundAt(tx, zz, feet);
+          if (gh !== null && gh > feet - 3) { var gs0 = groundAt.s; if (gs0 && gs0.maxx - gs0.minx < 6) tx = clamp(tx, gs0.minx + 0.7, gs0.maxx - 0.7); break; }
+          var found = false;
+          for (var k = 0.5; k <= 5 && !found; k += 0.5) for (var sg = -1; sg <= 1; sg += 2) { var cx2 = tx + sg * k, c1 = groundAt(cx2, zz, feet); if (c1 !== null && c1 > feet - 3) { var s1 = groundAt.s; tx = s1 && s1.maxx - s1.minx < 6 ? (s1.minx + s1.maxx) / 2 : cx2 + sg * 0.6; found = true; break; } }
+          if (found) break;
+        }
+        ax = clamp((tx - b.x) * 0.7, -1, 1);
+        b.laneT -= h; if (b.laneT <= 0) { b.lane = clamp(b.lane + (Math.random() - 0.5) * 3, -3.4, 3.4); b.laneT = 2 + Math.random() * 3; }
+        if (b.grounded) {   // a gap or a step ahead
+          var g1 = groundAt(b.x, b.z - 0.9 - Math.max(4, -b.vz) * 0.03, feet);
+          if (g1 === null || g1 < feet - 0.6) {
+            var land = false; for (var dd = 2; dd <= 7; dd++) { var gl2 = groundAt(b.x, b.z - dd, feet); if (gl2 !== null && gl2 > feet - 3 && gl2 < feet + 2.1) { land = true; break; } }
+            if (land || b.waitT > 6) { jump = true; b.waitT = 0; } else { ay = 0; b.waitT += h; }   // a moving platform may be away, or a fallen bridge growing back: wait for it
+          } else if (g1 > feet + STEP) jump = true;
+        }
+      }
+      // crushers and lasers: step out, wait, or (low lasers) jump
+      var fx = b.x + ax * 1.2, fz = b.z - ay * 1.6, dz = dangerAt(fx, fz), here = dangerAt(b.x, b.z);
+      if (SURV && here) {   // arena: off a shaking tile toward the middle; out from under a crusher, away from its centre
+        var A2 = map.arena || { x: 0, f: -startPos.z }, ox = here.drop ? A2.x - b.x : b.x - (here.x0 + here.x1) / 2, oz = here.drop ? -A2.f - b.z : b.z - (here.z0 + here.z1) / 2, ol = Math.sqrt(ox * ox + oz * oz) || 1;
+        ax = ox / ol; ay = -oz / ol; b.goal = null;
+      }
+      else if (here && !here.low) { var cx = (here.x0 + here.x1) / 2; if (here.x1 - here.x0 > 9) { ax = 0; ay = SURV ? -ay : -0.7; } else { ax = b.x < cx ? -1 : 1; if (!SURV) ay = 0.3; } }
+      else if (dz) { if (dz.low) { if (b.grounded && Math.abs(fz - (dz.z0 + dz.z1) / 2) < 1.4) jump = true; } else if (SURV) { ax = -ax; ay = -ay; } else ay = 0; }
+      // swinging and rolling hazards: look a moment ahead and jump (a weaker bot notices less often)
+      b.hzT -= h;
+      if (b.hzT <= 0 && !SURV) {
+        b.hzT = 0.08; var probe = { x: b.x + b.vx * 0.35, y: b.y, z: b.z + b.vz * 0.35 }, hit = false;
+        for (var i = 0; i < hazards.length; i++) { if (hazards[i](probe, kbB)) { hit = !kbB.back; break; } }
+        kbB.soft = kbB.back = false; kbB.f = 0; b.danger = hit && Math.random() < 0.4 + 0.5 * b.sk;
+      }
+      if (b.danger && b.grounded) jump = true;
+      // spin bars: work out when the bar reaches this spot and jump just before (with a timing error that shrinks with skill)
+      for (var si = 0; si < sweeps.length; si++) {
+        var sw = sweeps[si]; if (!sw.w || sw.rise < 0.9 || !b.grounded) continue;
+        var rx2 = b.x - sw.x, rz2 = b.z - sw.z, rr2 = Math.sqrt(rx2 * rx2 + rz2 * rz2); if (rr2 > sw.len + PR + 0.3 || Math.abs(feet - sw.y) > 0.6) continue;
+        var om = rr2 > 0.3 ? (rx2 * b.vz - rz2 * b.vx) / (rr2 * rr2) : 0, rel = sw.w - om; if (Math.abs(rel) < 0.05) continue;   /* the bar's turn speed as seen by this runner */
+        var phi = Math.atan2(rz2, rx2), dA = (((phi - sw.a) % Math.PI) + Math.PI) % Math.PI, tHit = rel > 0 ? dA / rel : (Math.PI - dA) / -rel;
+        if (tHit < 0.7) { ax = 0; ay = 0; }   // a bar is coming: stand still and time the jump
+        if (b.swT === undefined || b.swT <= 0) b.swE = Math.random() < (1 - b.sk) * 0.12 ? 0.5 : (Math.random() - 0.5) * 0.22 * (1.15 - b.sk);   /* now and then a bot misjudges the bar completely */
+        tHit -= (PR + 0.28) / (Math.abs(rel) * Math.max(rr2, 0.5));   /* the bar touches you this long before its centre line reaches you */
+        b.swT = 0.5; var at = 0.21 + (b.swE || 0); if (tHit < at && tHit > at - 0.1) jump = true;
+      }
+      b.swT = (b.swT || 0) - h;
+      // stuck against something: hop
+      if ((ax || ay) && b.grounded && Math.abs(b.vx) + Math.abs(b.vz) < 1) { b.stuckT += h; if (b.stuckT > 0.9) { jump = true; b.stuckT = 0; b.lane = (Math.random() - 0.5) * 6; } } else b.stuckT = 0;
+      if (SURV && b.grounded && (ax || ay) && groundAt(b.x + ax * 1.3, b.z - ay * 1.3, feet) === null) {   // never step off the arena: slide toward the middle instead
+        var A3 = map.arena || { x: 0, f: -startPos.z }, cx3 = A3.x - b.x, cz3 = -A3.f - b.z, l3 = Math.sqrt(cx3 * cx3 + cz3 * cz3) || 1; ax = cx3 / l3; ay = -cz3 / l3; b.goal = null;
+      }
+      b.ax = ax; b.ay = ay;
+      if (jump && b.jumpT <= 0) b.jumpT = Math.random() < (1 - b.sk) * 0.3 ? 0.12 + Math.random() * 0.14 : 0.001;   // now and then a weaker bot jumps late
+    }
+    function stepBot(b, h) {
+      if (SURV && (state === "finish" || state === "out")) return;   /* the round is over: nobody else can go out */
+      if (b.out) return;
+      b.inv = Math.max(0, b.inv - h); b.stun = Math.max(0, b.stun - h); b.down = Math.max(0, b.down - h); b.bump = Math.max(0, b.bump - h);
+      if (b.respT > 0) { b.respT -= h; if (b.respT <= 0) botRespawn(b); return; }
+      b.pvx = b.pvz = 0;
+      if (b.gs && b.gs.on && b.grounded) {
+        b.x += b.gs.dx; b.y += b.gs.dy; b.z += b.gs.dz;
+        if (b.gs.kind === "mover" && h > 0) { b.pvx = clamp(b.gs.dx / h, -CARRY_MAX, CARRY_MAX); b.pvz = clamp(b.gs.dz / h, -CARRY_MAX, CARRY_MAX); }
+        if (b.gs.belt) { b.x += b.gs.belt[0] * h; b.z += b.gs.belt[1] * h; }
+        if (b.gs.spin) { var sa = b.gs.spin.w * h, rx = b.x - b.gs.spin.cx, rz = b.z - b.gs.spin.cz; b.x = b.gs.spin.cx + rx * Math.cos(sa) - rz * Math.sin(sa); b.z = b.gs.spin.cz + rx * Math.sin(sa) + rz * Math.cos(sa); }
+      }
+      for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (b.x > zn.x0 && b.x < zn.x1 && b.z > zn.z0 && b.z < zn.z1 && b.y > zn.y0 && b.y < zn.y1 && (!zn.on || zn.on(simT))) { b.x += zn.fx * h; b.z += zn.fz * h; if (zn.fy && b.stun <= 0) { b.vy = Math.min(zn.vmax || 9, b.vy + zn.fy * h); b.padUp = true; } } }
+      var go = (state === "race" || state === "finish" || state === "out") && !b.done && R.rawMs / 1000 >= (RU.headStart || 0);
+      if (go && b.stun <= 0) botThink(b, h); else { b.ax = b.ay = 0; }
+      var tvx = b.ax * b.maxsp, tvz = -b.ay * b.maxsp, acc = b.grounded ? (b.gs && b.gs.ice ? 9 : 58) : 36; if (b.stun > 0) acc = b.grounded ? 14 : 3;
+      b.vx = toward(b.vx, tvx, acc * h); b.vz = toward(b.vz, tvz, acc * h);
+      if (b.grounded) b.coyote = 0.16; else b.coyote -= h;
+      if (b.jumpT > 0) { b.jumpT -= h; if (b.jumpT <= 0 && b.coyote > 0 && b.stun <= 0) { b.vy = JUMP_V; b.grounded = false; b.gs = null; b.coyote = 0; b.jumpHold = 0.5; } }
+      b.jumpHold -= h; if (b.jumpHold <= 0 && !b.padUp && b.vy > 3.5 && !b.grounded) b.vy -= 50 * h;
+      b.vy = Math.max(b.vy - GRAV * h, -32);
+      var preVy = b.vy, wasOnMover = !!(b.pvx || b.pvz); b.grounded = false; b.gs = null;
+      near(b); var cf = Math.exp(-CARRY_DECAY * h); b.cvx *= cf; b.cvz *= cf;
+      b.x += (b.vx + b.cvx) * h; collide(0, b); b.z += (b.vz + b.cvz) * h; collide(2, b); b.y += b.vy * h; collide(1, b);
+      for (var i = 0; i < dyn.length; i++) { var s = dyn[i]; if (s.on && overlaps(s, b) && b.gs !== s) {
+        if (s.kind === "mover" && Math.abs(s.dx) + Math.abs(s.dz) < 1e-4 && s.dy > 0 && b.y - PH > s.maxy - 0.5) { b.y = s.maxy + PH; if (b.vy < 0) b.vy = 0; b.grounded = true; b.gs = s; break; }
+        collide(0, b); collide(2, b); break; } }
+      if (b.grounded) { b.cvx = b.cvz = 0; b.padUp = false; } else if (wasOnMover && !b.cvx && !b.cvz) { b.cvx = b.pvx; b.cvz = b.pvz; }
+      if (b.grounded && !b.wasGround) {
+        if (b.hitAir && b.stun > 0) b.down = Math.max(0.2, b.stun); b.hitAir = false;
+        if (preVy < -5) b.av.land(Math.min(1, -preVy / 20));
+        if (b.gs && b.gs.pad) { b.vy = 20; b.grounded = false; b.gs = null; b.padUp = true; }
+      }
+      if (b.grounded && b.wasGround && b.gs && b.gs.pad && b.gs.walk) { b.vy = 20; b.grounded = false; b.gs = null; b.padUp = true; }
+      b.wasGround = b.grounded;
+      if (b.grounded && b.gs && b.gs.bounce) { b.vy = clamp(-preVy, 12, 13); b.padUp = true; b.grounded = false; b.gs = null; }
+      if (state !== "count" && state !== "intro") for (var hi = 0; hi < hazards.length; hi++) {
+        if (!hazards[hi](b, kbB)) continue;
+        if (kbB.back) { if (b.bump <= 0 && b.inv <= 0) { b.stun = 0.3; b.vz = KNOCK_V * (kbB.z >= 0 ? 1 : -1); b.vx = clamp(b.vx, -3, 3); b.vy = 3.5; b.grounded = false; b.gs = null; b.bump = 0.5; } }
+        else if (kbB.soft) { if (b.bump <= 0) { b.vx = (Math.abs(kbB.x) < .5 ? (kbB.x < 0 ? -.5 : .5) : kbB.x) * 10; b.vz = kbB.z * 6; b.vy = Math.max(b.vy, 4); b.grounded = false; b.gs = null; b.bump = 0.3; } }
+        else botHurt(b, kbB.x, kbB.z, kbB.f || 12);
+        kbB.back = kbB.soft = false; kbB.f = 0; break;
+      }
+      if (b.y < -13) botFell(b);
+      if (!SURV) {
+        for (var k = 0; k < checkpoints.length; k++) if (-b.z >= checkpoints[k].f && k > b.cp) b.cp = k;
+        if (!b.done && finishF > 0 && -b.z >= finishF && state !== "count") { b.done = true; b.ms = R.rawMs + (R.postMs || 0); finishers.push(b); }   /* the race clock stops when you finish; bots behind you keep their own time */
+      }
+      if (b.stun <= 0 && (Math.abs(b.vx) > 0.6 || Math.abs(b.vz) > 0.6)) { var want = Math.atan2(b.vx, b.vz), d = angDiff(b.face, want); b.turn = clamp(d * 2, -1, 1); b.face += d * Math.min(1, 12 * h); } else b.turn *= 0.9;
+      if (b.done) b.face += angDiff(b.face, 0) * Math.min(1, 5 * h);
+    }
+    function botFell(b) {
+      if (SURV) { b.out = true; b.outMs = R.rawMs; b.av.root.visible = false; if (state === "race") banner("bad", esc(b.name) + " is out!", "", 1.2); return; }
+      b.respT = 1.0; b.vx = b.vy = b.vz = 0; b.y = -14;
+    }
+    function botRespawn(b) {
+      var cp = checkpoints[Math.max(0, b.cp)] || { x: startPos.x, y: startPos.y, z: startPos.z };
+      b.x = (cp.x || 0) + (Math.random() - 0.5) * 4; b.y = cp.y + PH + 0.3; b.z = cp.z; b.vx = b.vy = b.vz = 0; b.cvx = b.cvz = 0; b.gs = null; b.grounded = false; b.stun = 0.3; b.inv = 1.2; b.down = 0; b.hitAir = false;
+    }
+    // runners bump into each other: push overlapping pairs apart (no damage)
+    function separate() {
+      var list = bots.filter(function (b) { return !b.out && b.respT <= 0; }); if (!R.out && state !== "finish") list.push(p);
+      for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) {
+        var a = list[i], c = list[j], dx = c.x - a.x, dz = c.z - a.z; if (Math.abs(c.y - a.y) > 1.6) continue;
+        var dd = dx * dx + dz * dz, m = PR * 2.1; if (dd >= m * m || dd < 1e-6) continue;
+        var dl = Math.sqrt(dd), push = (m - dl) / 2, nx = dx / dl, nz = dz / dl; a.x -= nx * push; a.z -= nz * push; c.x += nx * push; c.z += nz * push;
+      }
+    }
+    function runnersAhead() {   // the player's place right now
+      var me = -p.z, n = 1; bots.forEach(function (b) { if (b.out) return; if (b.done && !R.finished) n++; else if (!b.done && !R.finished && -b.z > me) n++; }); return n;
+    }
+    function standings() {
+      var all = bots.map(function (b) { return { name: b.name, i: b.i, bot: true, done: b.done, ms: b.ms, out: b.out, outMs: b.outMs, prog: -b.z, ord: finishers.indexOf(b) }; });
+      all.push({ name: o.playerName || "You", me: true, done: !!R.finished, ms: R.finishMs || 0, out: R.out, outMs: R.outMs || 0, prog: -p.z, ord: finishers.indexOf(p) });
+      if (SURV) all.sort(function (a, b) { return (a.out ? 1 : 0) - (b.out ? 1 : 0) || (b.outMs - a.outMs) || (a.me ? -1 : b.me ? 1 : 0); });
+      else all.sort(function (a, b) { var ad = a.ord >= 0, bd = b.ord >= 0; if (ad && bd) return a.ord - b.ord; if (ad !== bd) return ad ? -1 : 1; return b.prog - a.prog; });
+      all.forEach(function (r, i) { r.place = i + 1; }); return all;
+    }
+    // survival: falling is the end of your round, unless a shield saves you
+    function survFall() {
+      if (p.shield > 0) {
+        p.shield = 0; var A = map.arena || { x: startPos.x, f: -startPos.z };
+        p.x = A.x; p.y = (A.y || startPos.y) + PH + 4; p.z = -A.f; p.vx = p.vy = p.vz = 0; p.inv = 1.5; p.stun = 0.3; p.gs = null; p.grounded = false; camSnap = true; fade = 1; fadeDir = -1;
+        banner("ok", "Shield saved you!", "Back in the middle.", 1.8); sfx.pad(); return;
+      }
+      R.out = true; R.outMs = R.rawMs; sfx.fall(); banner("bad", "You're out!", "You lasted " + (R.rawMs / 1000).toFixed(1) + " s.", 2.4); av.root.visible = false; setState("out");
+    }
+    function raceOut() { R.out = true; R.outMs = R.rawMs; banner("bad", "Eliminated!", "The top " + RU.keep + " places are taken.", 2.6); av.mood("sad", 3); setState("out"); }
+    // survival question: the race pauses; a right answer gives a shield that saves you from one fall
+    var quizEl = null, quizT = 0;
+    function openQuiz() {
+      var q = questions[R.qi]; R.qi++; if (!q) return;
+      state = "quiz"; keys = {}; joy.x = joy.y = 0; jumpHeld = false;
+      quizEl = document.createElement("div"); quizEl.className = "grx-quiz";
+      quizEl.innerHTML = '<div><em>Answer for a shield</em><b>' + esc(q.prompt) + '</b><div class="grx-qo">' + q.options.map(function (t, i) { return '<button type="button" data-i="' + i + '"><i>' + "ABC"[i] + '</i>' + esc(t) + '</button>'; }).join("") + '</div><s><u></u></s></div>';
+      hud.appendChild(quizEl); quizT = 15; var bar = quizEl.querySelector("u");
+      function done(idx) {
+        if (!quizEl) return; var ok = idx === q.correct; R.answers.push({ q: q.prompt, ok: ok, a: idx >= 0 ? q.options[idx] : "", r: q.options[q.correct] }); if (ok) R.correct++; else R.wrong++;
+        quizEl.remove(); quizEl = null; state = "race"; last = performance.now();
+        if (ok) { p.shield = 1; sfx.correct(); banner("ok", "Shield on!", "It saves you from one fall.", 2); }
+        else { sfx.wrong(); banner("bad", "Not quite!", "The answer is <u>" + esc(q.options[q.correct]) + "</u>.", 2.6); }
+      }
+      quizEl.addEventListener("click", function (e) { var b = e.target.closest("[data-i]"); if (b) done(+b.dataset.i); });
+      quizEl.tick = function (dt) { quizT -= dt; bar.style.transform = "scaleX(" + clamp(quizT / 15, 0, 1).toFixed(3) + ")"; if (quizT <= 0) done(-1); };
+    }
+    // shield bubble
+    var shieldM = null;
+    function shieldMesh() { if (shieldM) return shieldM; var g = new T.IcosahedronGeometry(1.15, 1); geos.push(g); var m = new T.MeshBasicMaterial({ color: "#5EF2E0", transparent: true, opacity: 0.22, depthWrite: false }); mats.shield = m; shieldM = new T.Mesh(g, m); scene.add(shieldM); return shieldM; }
+    // ghost: your best run, see-through, replayed by race time
+    function makeGhost() {
+      if (!RU.ghost || !RU.ghost.frames || RU.ghost.frames.length < 3) return;
+      var ga = GR.avatar(T, o.cfg, o.colors);
+      ga.root.traverse(function (m) { if (!m.isMesh) return; m.castShadow = false; var arr = Array.isArray(m.material), mm = (arr ? m.material : [m.material]).map(function (x) { var c = x.clone(); c.transparent = true; c.opacity = 0.35; c.depthWrite = false; ghostMats.push(c); return c; }); m.material = arr ? mm : mm[0]; });
+      scene.add(ga.root); ghost = { av: ga, f: RU.ghost.frames, st: RU.ghost.step || 0.1, px: 0, py: 0, pz: 0 };
+      var f0 = ghost.f[0]; ga.root.position.set(f0[0], f0[1] - PH, f0[2]); ga.root.rotation.y = Math.PI;
+    }
+    function updateGhost(dt) {
+      if (!ghost) return; var t = R.rawMs / 1000 / ghost.st, i = Math.floor(t), F = ghost.f;
+      if (state === "count" || state === "intro") i = 0;
+      if (i >= F.length - 1) { ghost.av.root.visible = t < F.length + 15; var L = F[F.length - 1]; ghost.av.root.position.set(L[0], L[1] - PH, L[2]); ghost.av.update({ speed: 0, vy: 0, ground: true, pose: "dance", dance: 1, turn: 0 }, dt); return; }
+      var k = t - i, a = F[i], b = F[i + 1], x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
+      var sp = dt > 0 ? Math.min(1, Math.sqrt((x - ghost.px) * (x - ghost.px) + (z - ghost.pz) * (z - ghost.pz)) / dt / MAXSP) : 0, vy = dt > 0 ? (y - ghost.py) / dt : 0;
+      ghost.px = x; ghost.py = y; ghost.pz = z;
+      ghost.av.root.position.set(x, y - PH, z); ghost.av.root.rotation.y = a[3] + angDiff(a[3], b[3]) * k;
+      ghost.av.update({ speed: sp, vy: vy, ground: Math.abs(vy) < 1.5, pose: "run", turn: 0 }, dt);
+    }
+    function recordTrack() {
+      if (!RU.record || state !== "race") return; var due = R.track.length * 0.1 * 1000; if (R.rawMs < due) return;
+      R.track.push([Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10, Math.round(p.face * 100) / 100]);   /* 0.1 units is plenty for a ghost and keeps it small on the phone */
+    }
+    function splitAt(g) {
+      R.splits[g.idx] = Math.round(R.rawMs + R.penaltyMs);
+      var best = RU.splits && RU.splits[g.idx]; if (!best || !elSplit) return;
+      var d = (R.splits[g.idx] - best) / 1000; elSplit.className = "grx-split " + (d <= 0 ? "ok" : "bad"); elSplit.textContent = (d <= 0 ? "−" : "+") + Math.abs(d).toFixed(2) + " s"; elSplit.hidden = false;
+      elSplit.style.animation = "none"; void elSplit.offsetWidth; elSplit.style.animation = ""; splitT = 2.4;
+    }
+    var elSplit = null, elMode = null, splitT = 0;
+    function modeHud() {
+      if (!RU.kind && !RU.ghost && !RU.record) return;
+      elSplit = document.createElement("div"); elSplit.className = "grx-split"; elSplit.hidden = true; hud.appendChild(elSplit);
+      if (bots.length || SURV) { elMode = document.createElement("div"); elMode.className = "grx-mode"; hud.appendChild(elMode); }
+      if (SURV) hud.classList.add("grx-surv");
+    }
+    var modeAcc = 0;
+    function updateModeHud(dt) {
+      if (splitT > 0) { splitT -= dt; if (splitT <= 0 && elSplit) elSplit.hidden = true; }
+      if (shieldM || p.shield) { var sm = shieldMesh(); sm.visible = p.shield > 0 && !R.out; sm.position.set(p.x, p.y, p.z); var k = 1 + Math.sin(simT * 5) * 0.04; sm.scale.set(k, k * 1.05, k); }
+      modeAcc += dt; if (!elMode || modeAcc < 0.2) return; modeAcc = 0;
+      if (SURV) { var alive = bots.filter(function (b) { return !b.out; }).length + (R.out ? 0 : 1); elMode.innerHTML = "<b>" + alive + "</b>/" + (bots.length + 1) + " left" + (RU.keep ? " · <span>top " + RU.keep + " go through</span>" : "") + (p.shield ? ' · <span class="sh">shield</span>' : ""); }
+      else { var pl = R.finished ? finishers.indexOf(p) + 1 : runnersAhead(); elMode.innerHTML = "<b>" + ord(pl) + "</b> of " + (bots.length + 1) + (RU.keep ? " · <span>top " + RU.keep + " qualify</span>" : ""); }
+    }
+    function ord(n) { var s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+    function stepBots(h) { if (!bots.length) return; for (var i = 0; i < bots.length; i++) stepBot(bots[i], h); separate(); }
+    function drawBots(dt) {
+      for (var i = 0; i < bots.length; i++) {
+        var b = bots[i]; if (b.out) continue; var r = b.av.root; r.position.set(b.x, b.y - PH, b.z); r.rotation.y = b.face;
+        if (Math.abs(b.z - p.z) > 80) continue;   // far away: skip the animation work
+        var sp = Math.min(1, Math.sqrt(b.vx * b.vx + b.vz * b.vz) / MAXSP);
+        b.av.update({ speed: sp, vy: b.vy, ground: b.grounded, pose: b.done ? "dance" : b.down > 0 ? "down" : b.stun > 0 && !b.grounded && b.hitAir ? "tumble" : b.stun > 0 ? "stun" : "run", dance: b.dance, down: b.down, turn: b.turn, rec: 0, stg: 0 }, dt);
+      }
     }
 
     /* ---------- camera ---------- */
@@ -843,17 +1188,30 @@
       }
       else if (state === "race") {
         R.rawMs += dt * 1000;
-        if (-p.z >= finishF) finish();
+        recordTrack();
+        if (SURV) {
+          if (RU.quiz && R.qi < RU.quiz.length && R.rawMs / 1000 >= RU.quiz[R.qi] && questions[R.qi]) openQuiz();
+          var alive = bots.filter(function (b) { return !b.out; }).length + 1;
+          if (R.rawMs >= (RU.time || 90) * 1000 || (RU.keep && alive <= RU.keep)) { R.survived = true; finish(); }
+        }
+        else if (-p.z >= finishF) finish();
+        else if (RU.keep && finishers.length >= RU.keep) raceOut();
       }
-      else if (state === "finish") { if (stateT > 4.0 && !R.sent) { R.sent = true; deliver(); } }   // the victory dance plays alone for 4 s, then the results
+      else if (state === "out") { R.postMs = (R.postMs || 0) + dt * 1000; if (stateT > 2.4 && !R.sent) { R.sent = true; deliver(); } }
+      else if (state === "finish") { R.postMs = (R.postMs || 0) + dt * 1000; if (stateT > 4.0 && !R.sent && (SURV || !bots.length || stateT > 25 || finishers.length >= Math.min(bots.length + 1, RU.keep || 3))) { R.sent = true; deliver(); } }   /* with bots, the results wait until the qualifying places (or a podium) are filled */   // the victory dance plays alone for 4 s, then the results
     }
     function finish() {
-      setState("finish"); p.celebrate = 99; p.dance = Math.floor(Math.random() * 4); av.mood("happy", 99); sfx.finish(); banner("ok", "FINISH!", "", 2.5); elQ.hidden = true;
+      R.finished = true; R.finishMs = R.rawMs; if (!SURV) finishers.push(p);
+      setState("finish"); p.celebrate = 99; p.dance = Math.floor(Math.random() * 4); av.mood("happy", 99); sfx.finish(); banner("ok", SURV ? "YOU SURVIVED!" : RU.keep ? "QUALIFIED!" : "FINISH!", SURV || !bots.length ? "" : ord(finishers.indexOf(p) + 1) + " place", 2.5); elQ.hidden = true;
       var cols = ["#F2B632", "#27C3C3", "#E5484D", "#8B5CF6", "#FFFFFF", "#3DDC84"];
       for (var w = 0; w < 4; w++) timers.push(setTimeout(function () { if (!disposed) burst(p.x, p.y + 3.2, p.z, 26, cols, 6.5, 0.3, 2.2, 8, 9); }, w * 260));
     }
     function deliver() {
-      var res = { timeMs: Math.round(R.rawMs + R.penaltyMs), rawMs: Math.round(R.rawMs), penaltyMs: R.penaltyMs, correct: R.correct, wrong: R.wrong, total: gates.length, coins: R.coins, coinsTotal: coins.length, hits: R.hits, falls: R.falls, answers: R.answers };
+      var res = { timeMs: Math.round(R.rawMs + R.penaltyMs), rawMs: Math.round(R.rawMs), penaltyMs: R.penaltyMs, correct: R.correct, wrong: R.wrong, total: SURV ? R.correct + R.wrong : gates.length, coins: R.coins, coinsTotal: coins.length, hits: R.hits, falls: R.falls, answers: R.answers };
+      // epz-patch:modes — what the match modes need: places, who went out, how long you lasted, your track for the ghost, gate splits
+      res.mode = RU.kind || "race"; res.out = !!R.out; res.survivedMs = Math.round(R.out ? R.outMs : R.rawMs);
+      if (bots.length) { res.standings = standings(); res.place = res.standings.filter(function (r) { return r.me; })[0].place; }
+      if (RU.record && !R.out) { res.track = R.track; res.splits = R.splits; }
       o.onFinish && o.onFinish(res);
     }
 
@@ -880,7 +1238,8 @@
       var raw = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; var dt = Math.min(raw, 1 / 20);
       // adaptive quality: drop one step if the last 1.5 s averaged under ~42 fps
       if (state === "race" || state === "count") { fpsAcc += raw; fpsN++; fpsT += raw; if (fpsT > 1.6) { var avg = fpsAcc / fpsN; if (avg > 0.024 && Q > 0 && qLock <= 0) { applyQuality(Q - 1); qLock = 3; } qLock -= fpsT; fpsAcc = fpsN = fpsT = 0; } }
-      if (state !== "paused" && state !== "load") {
+      if (state === "quiz" && quizEl) quizEl.tick(raw);
+      if (state !== "paused" && state !== "load" && state !== "quiz") {
         var n = Math.max(1, Math.ceil(dt / (1 / 90))), h = dt / n;
         for (var i = 0; i < n; i++) simStep(h);
         updateState(dt);
@@ -898,13 +1257,14 @@
         if (p.celebrate > 0 && state === "race") av.root.position.y += 0;
         // coins spin (only the ones near)
         coinT += dt; if (coinMesh) { for (var ci = 0; ci < coins.length; ci++) { var cc = coins[ci]; if (cc.got) { tmpO.scale.setScalar(0); } else if (Math.abs(cc.z - p.z) < 90) { tmpO.position.set(cc.x, cc.y + Math.sin(coinT * 3 + ci) * 0.12, cc.z); tmpO.rotation.set(0, coinT * 3 + ci, 0); tmpO.scale.setScalar(1); } else { tmpO.scale.setScalar(1); tmpO.position.set(cc.x, cc.y, cc.z); tmpO.rotation.set(0, ci, 0); } tmpO.updateMatrix(); coinMesh.setMatrixAt(ci, tmpO.matrix); } coinMesh.instanceMatrix.needsUpdate = true; }
+        drawBots(dt); updateGhost(dt); updateModeHud(dt);
         updateParticles(dt); updateCamera(dt); updateGateFade(dt); ambient && ambient(dt);
         // sun follows the runner (snapped, so shadows do not swim)
         var stp = 48 / (QCFG[Q].shadow || 1024) * 32, sx = Math.round(p.x / stp) * stp, sz = Math.round((p.z - 8) / stp) * stp;
         sun.position.set(sx - 16, 34, sz + 12); sun.target.position.set(sx, 0, sz); sun.target.updateMatrixWorld();
         // HUD
         elPF.style.transform = "scaleX(" + clamp(-p.z / finishF, 0, 1).toFixed(4) + ")"; elMe.style.left = (clamp(-p.z / finishF, 0, 1) * 100).toFixed(2) + "%";
-        hudAcc += dt; if (hudAcc > 0.05) { hudAcc = 0; elTime.textContent = fmt(R.rawMs + R.penaltyMs); }
+        hudAcc += dt; if (hudAcc > 0.05) { hudAcc = 0; elTime.textContent = SURV ? fmt(Math.max(0, (RU.time || 90) * 1000 - R.rawMs)) : fmt(R.rawMs + R.penaltyMs); }
         if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) elBanner.hidden = true; }
         if (fadeDir) { fade = clamp(fade + fadeDir * dt * 2.2, 0, 1); elFade.style.opacity = fade; if (fade <= 0 || fade >= 1) fadeDir = 0; }
       }
@@ -917,6 +1277,7 @@
       p.x = startPos.x; p.y = startPos.y + PH + 0.05; p.z = startPos.z; p.cp = -1; p.face = Math.PI; camSnap = true;
       elMe.innerHTML = ""; renderer.compile(scene, camera);
       // warm up one frame so the first race frame is smooth
+      (RU.bots || []).forEach(function (d, i) { bots.push(makeBot(d, i)); }); placeBots(); makeGhost(); modeHud();
       for (var i = 0; i < 4; i++) simStep(1 / 60);
       setState("intro"); last = performance.now(); raf = requestAnimationFrame(frame);
       timers.push(setTimeout(function () { elLoad.classList.add("done"); timers.push(setTimeout(function () { elLoad.remove(); }, 500)); }, 250));
@@ -924,12 +1285,12 @@
     function dispose() {
       if (disposed) return; disposed = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout);
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
-      try { av.dispose(); } catch (e) {} geos.forEach(function (g) { g.dispose(); }); texs.forEach(function (t) { t.dispose(); }); Object.keys(mats).forEach(function (k) { try { mats[k].dispose(); } catch (e) {} });
+      try { av.dispose(); } catch (e) {} bots.forEach(function (b) { try { b.av.dispose(); } catch (e) {} }); try { ghost && ghost.av.dispose(); } catch (e) {} ghostMats.forEach(function (m) { m.dispose(); }); geos.forEach(function (g) { g.dispose(); }); texs.forEach(function (t) { t.dispose(); }); Object.keys(mats).forEach(function (k) { try { mats[k].dispose(); } catch (e) {} });
       scene.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (x) { x.map && x.map.dispose(); x.dispose(); }); });
       if (sun.shadow.map) sun.shadow.map.dispose(); pm.dispose && pm.dispose(); coinMesh && coinMesh.dispose();
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} sfx.close();
       canvas.remove(); hud.remove();
     }
-    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
+    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, bots: bots, sweeps: sweeps, finishers: finishers, standings: standings, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
   };
 })();
