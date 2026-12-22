@@ -639,7 +639,7 @@
         if (!spaceHeld && !p.dive && !p.padUp && p.vy > 3.5 && !p.grounded) p.vy -= 50 * h;   // let go early = shorter hop
         p.vy = Math.max(p.vy - GRAV * h, -32);
         // move axis by axis
-        var preVy = p.vy, wasOnMover = !!(p.pvx || p.pvz);   // set by the ride step only while standing on a moving platform (a jump this step still counts) p.grounded = false; p.gs = null;
+        var preVy = p.vy, wasOnMover = !!(p.pvx || p.pvz); /* set by the ride step only while standing on a moving platform (a jump this step still counts) */ p.grounded = false; p.gs = null;
         near();
         // carried motion from a platform we left: added to the move, fades in the air
         var cf = Math.exp(-CARRY_DECAY * h); p.cvx *= cf; p.cvz *= cf; if (Math.abs(p.cvx) < 0.05) p.cvx = 0; if (Math.abs(p.cvz) < 0.05) p.cvz = 0;
