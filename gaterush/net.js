@@ -1,11 +1,10 @@
-/* Gate Rush — network layer (Supabase RPCs from gate-rush.sql), weekly question pool, scoring preview.
-   Everything is optional: if the SQL has not been run, the game still works and keeps results on this phone. */
+/* Gate Rush — the race score, time format, Book lesson questions, and the one-time collection of old weekly prizes (gate-rush.sql).
+   Since the weekly race was removed (Dec 2026, epz-patch:levels) the game keeps everything on this phone. */
 (function () {
   var GR = (window.GR = window.GR || {});
   var H = function () { return window.GR_HOST; };
-  var DEFAULT_CFG = { per_correct: 100, fast_s: 90, time_max: 300, time_per_s: 2, coin: 2, coin_cap: 100, hit_pen: 10, min_time_s: 70, max_scored: 10 };
-  var DEFAULT_PRIZES = { pts: { "1": 300, "2": 200, "3": 150, top10: 80 }, participation: { base: 10, per_race: 2, acc_bonus: 20 }, packs: { "1": 2, "2": 1, "3": 1 } };
-  var net = (GR.net = { cfg: DEFAULT_CFG, prizes: DEFAULT_PRIZES, state: "idle", info: null, last: null });
+  var DEFAULT_CFG = { per_correct: 100, fast_s: 90, time_max: 300, time_per_s: 2, coin: 2, coin_cap: 100, hit_pen: 10 };   /* the race score on every level (fixed: it no longer comes from the server) */
+  var net = (GR.net = { cfg: DEFAULT_CFG, state: "idle", info: null });
 
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
   function rnd(n) { var a = new Uint8Array(n); try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256); } return Array.prototype.map.call(a, function (b) { return b.toString(16).padStart(2, "0"); }).join(""); }
@@ -34,64 +33,31 @@
     } finally { clearTimeout(t); }
   };
 
-  /* ---------- week helpers (weeks run Sunday to Saturday, Muscat time, UTC+4 all year) ---------- */
-  net.weekStart = function (ms) {
-    var d = new Date((ms || Date.now()) + 4 * 3600e3); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - d.getUTCDay());
-    return d.toISOString().slice(0, 10);
-  };
-  net.weekEndsMs = function () { var d = new Date(net.weekStart() + "T00:00:00Z"); return d.getTime() + 7 * 864e5 - 4 * 3600e3; };
-  net.fmtLeft = function (ms) {
-    var s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
-    return d > 0 ? d + "d " + h + "h" : h > 0 ? h + "h " + m + "m" : m + "m";
-  };
   net.fmtTime = function (ms) {
     ms = Math.max(0, ms | 0); var m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000), c = Math.floor(ms % 1000 / 10);
     return m + ":" + String(s).padStart(2, "0") + "." + String(c).padStart(2, "0");
   };
 
-  /* ---------- scoring preview: same formula as the server, used offline and for the results screen ---------- */
+  /* ---------- the race score of a level: right answers, a speed bonus, coins, minus obstacle hits ---------- */
   net.score = function (r, cfg) {
     cfg = cfg || net.cfg;
     var tb = Math.max(0, cfg.time_max - Math.max(0, Math.floor(r.timeMs / 1000) - cfg.fast_s) * cfg.time_per_s);
     return Math.max(0, r.correct * cfg.per_correct + tb + Math.min(r.coins, cfg.coin_cap) * cfg.coin - r.hits * cfg.hit_pen);
   };
 
-  /* ---------- local fallback storage (this phone only) ---------- */
-  net.local = function () {
-    var o = {}; try { o = JSON.parse(ls("gr-local") || "{}"); } catch (e) {}
-    var wk = net.weekStart(); if (o.week !== wk) o = { week: wk, best: 0, bestTime: 0, races: 0 };
-    return o;
-  };
-  net.localSave = function (r) {
-    var o = net.local(); o.races++;
-    if (r.score > o.best || (r.score === o.best && r.timeMs < o.bestTime)) { o.best = r.score; o.bestTime = r.timeMs; }
-    ls("gr-local", JSON.stringify(o)); return o;
-  };
-
-  /* ---------- sync / runs / boards ---------- */
+  /* ---------- epz-patch:levels — the weekly race was removed (Dec 2026). gr_sync and gr_claim are used once per phone, to hand out prizes
+     already won in finished weeks and the outfit packs owned on the server (see GR.ui.closeWeekly). Nothing else is sent. ---------- */
   net.sync = async function () {
     if (!net.canCompete()) { net.state = "guest"; return null; }
     try {
       var d = await net.rpc("gr_sync", net.who());
-      net.info = d; if (d.score) net.cfg = Object.assign({}, DEFAULT_CFG, d.score); if (d.prizes) net.prizes = d.prizes;
+      net.info = d;
       return d;
     } catch (e) { if (net.state !== "missing") net.state = "offline"; return null; }
   };
-  net.startRun = async function () {
-    if (!net.canCompete() || net.state === "missing" || net.state === "offline") return null;
-    try { return await net.rpc("gr_start_run", net.who()); } catch (e) { if (net.state !== "missing") net.state = "offline"; return null; }
-  };
-  net.finishRun = async function (run, r) {
-    if (!run) return null;
-    try { return await net.rpc("gr_finish_run", { p_pid: net.pid(), p_secret: net.secret(), p_run: run.run, p_correct: r.correct, p_total: r.total, p_time_ms: Math.round(r.timeMs), p_coins: r.coins, p_hits: r.hits }); }
-    catch (e) { return { error: String(e.message || e) }; }
-  };
-  net.board = function (grade, offset) { return net.rpc("gr_board", { p_grade: grade, p_limit: 20, p_offset: offset || 0 }); };
-  net.champions = function (grade, offset) { return net.rpc("gr_champions", { p_grade: grade, p_weeks: 4, p_offset: offset || 0 }); };
   net.claim = function () { return net.rpc("gr_claim", { p_pid: net.pid(), p_secret: net.secret() }); };
-  net.history = function (offset) { return net.rpc("gr_my_history", { p_pid: net.pid(), p_secret: net.secret(), p_limit: 8, p_offset: offset || 0 }); };
 
-  /* ---------- questions: Topic maps and the Weekly Race take theirs from gaterush/questions.js (Grammar and Vocabulary at the student's level).
+  /* ---------- questions: the levels and game modes take theirs from gaterush/questions.js (Grammar and Vocabulary at the student's level).
      This file keeps only Book mode: the chosen Book 9A lesson's grammar and vocabulary questions, three answers each. ---------- */
   function shuffled(a, rng) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function toGate(q, rng) {
