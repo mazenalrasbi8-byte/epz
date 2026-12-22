@@ -22,7 +22,7 @@ Lessons that follow the Grade 10 Classbook *English for Me 10B*, so students can
 - Content: `book10/data/<lesson>.js` (for example `u1-1.js` = Unit 1, Lesson 1). Each Classbook section is its own lesson: Overview, Reading and Understanding, Grammar and Vocabulary, Listening and Speaking, Writing, Project. A lesson goes live when its file exists and its id is in `B.READY` in `book10/book.js`.
 - A lesson = learning stages (explanations, new words with IPA, Arabic and an example, practice with immediate feedback and a second question after a mistake) and a final assessment (score, percentage, topics understood, topics to practise, links back to the right stage).
 - Progress: `state.b10`, per grade and class (lesson started, stages done, word results, assessment scores, time). The assessment is a normal round (`b10-<lesson>`), so points and ranking work as usual. The Teacher panel shows stages and assessments as "Grade 10 Book lessons".
-- Written so far: all of Unit 1 (Stories, pages 2–13): Overview, Reading and Understanding, Grammar and Vocabulary, Listening and Speaking, Writing and Project.
+- Written so far: all of Unit 1 (Stories, pages 2–13): Overview, Reading and Understanding, Grammar and Vocabulary, Listening and Speaking, Writing and Project. Unit 2 (Healthy Lifestyle): Lesson 1 (Overview, pages 14–15).
 
 ## Easy Level course (`#easy`)
 
