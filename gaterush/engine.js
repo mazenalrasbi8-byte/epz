@@ -147,7 +147,7 @@
     function dynBox(sx, sy, sz, color, extra) { var m = new T.Mesh(boxGeo(sx, sy, sz), matFor(color, extra)); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; }
 
     /* ---------- world containers ---------- */
-    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [], dangers = [], spawns = [], sweeps = [], boosts = [], kpath = null;
+    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [], dangers = [], spawns = [], sweeps = [], boosts = [], kpath = null, lifts = [], hoops = [];
     var simT = 0, finishF = 0, startPos = { x: 0, y: 0, z: 0 }, stamp = 0, S = null;
     function mkSolid(minx, maxx, miny, maxy, minz, maxz, extra) {
       var s = Object.assign({ minx: minx, maxx: maxx, miny: miny, maxy: maxy, minz: minz, maxz: maxz, on: true, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, stamp: 0 }, extra || {});
@@ -494,6 +494,33 @@
       gate: function (f, top) { gates.push({ f: f, top: top, idx: gates.length }); return gates[gates.length - 1]; },
       // ---- epz-patch:kart (stage 4): kart track pieces ----------------------------------------------------------------
       // answer lanes: the road splits into three lanes under answer signs; drive through the right one (the road is centred on x = 0 there)
+      // ---- epz-patch:sky (stage 5): sky course pieces ------------------------------------------------------------------
+      // answer rings: three rings side by side (x = -4.4, 0, 4.4) with their centres at height y; the question board above
+      ringgate: function (f, y) { gates.push({ f: f, top: y - 2, ry: y, idx: gates.length, rings: true }); return gates[gates.length - 1]; },
+      // a fan on a small floating platform: a column of rising air above it (up to y1)
+      updraft: function (d) {
+        var w = d.w || 4, y = d.y;
+        lifts.push({ x0: d.x - w / 2, x1: d.x + w / 2, z0: -d.f - w / 2, z1: -d.f + w / 2, y0: y, y1: d.y1 || y + 14, v: d.v || 9 });
+        B.block(d.x - w / 2 - 0.4, d.x + w / 2 + 0.4, d.f - w / 2 - 0.4, d.f + w / 2 + 0.4, y - 0.8, y, "#5B6670", true);
+        var fan = new T.Group(); fan.position.set(d.x, y + 0.2, -d.f); scene.add(fan);
+        var hub = dynBox(0.6, 0.3, 0.6, "#2A2F36"); scene.remove(hub); fan.add(hub);
+        [0, 1].forEach(function (k) { var bl = dynBox(w * 0.85, 0.08, 0.45, "#D9DDE2"); scene.remove(bl); bl.rotation.y = k * Math.PI / 2; fan.add(bl); });
+        var pt = 0; updaters.push(function (dt) { fan.rotation.y += dt * 14; pt -= dt; if (pt <= 0 && Math.abs(-d.f - p.z) < 70) { pt = 0.12; spawn(d.x + (Math.random() - 0.5) * w, y + 0.5, -d.f + (Math.random() - 0.5) * w, 0, 7, 0, 0.18, "#FFFFFF", 1.4, -2); } });
+      },
+      // boost hoop: a green ring in the air; flying through it gives a burst of speed
+      hoop: function (x, y, f, r) {
+        r = r || 1.8; var m = new T.Mesh(new T.TorusGeometry(r, 0.22, 6, 18), new T.MeshLambertMaterial({ color: "#3DDC84", emissive: "#0B5A33" })); geos.push(m.geometry); mats["hoop" + hoops.length] = m.material;
+        m.position.set(x, y, -f); scene.add(m); hoops.push({ x: x, y: y, z: -f, r: r, m: m, got: 0 });
+      },
+      // a floating island (solid): grass on top, rock underneath; fly over, under or round it
+      island: function (x0, x1, f0, f1, top, color) {
+        var th = Math.max(1.5, Math.min(4, (x1 - x0) * 0.4));
+        B.block(x0, x1, f0, f1, top - 0.7, top, color || "#7FB069");
+        B.block(x0 + 0.5, x1 - 0.5, f0 + 0.5, f1 - 0.5, top - 0.7 - th, top - 0.7, "#8A6A4A");
+        B.deco(x0 + 1.2, x1 - 1.2, f0 + 1.2, f1 - 1.2, top - 1.4 - th * 1.5, top - 0.7 - th, "#6E5238");
+      },
+      // a rock spire (solid), from below the course up to top
+      spire: function (x, f, top, w, color) { w = w || 2.4; B.block(x - w / 2, x + w / 2, f - w / 2, f + w / 2, -14, top, color || "#8A7F74"); B.deco(x - w / 2 - 0.2, x + w / 2 + 0.2, f - w / 2 - 0.2, f + w / 2 + 0.2, top - 0.5, top + 0.15, "#FFFFFF"); },
       lanegate: function (f, top) { gates.push({ f: f, top: top, idx: gates.length, lanes: true }); return gates[gates.length - 1]; },
       // the road: painted on the ground along a curve (pts: [[f, x], ...], w wide); off the road the grass slows the kart
       kroad: function (d) {
@@ -600,7 +627,7 @@
     }
     var woodSide = null, doorGeo = new T.BoxGeometry(1, 1, 1); geos.push(doorGeo);   // a stock box: it has one group per face, which the 6-material door needs
     // ---- answer lanes (epz-patch:kart): three lanes, a sign over each, the question board on top
-    var LANEX = [-3.35, 0, 3.35], LANEC = ["#F2B632", "#27C3C3", "#E5484D"];
+    var LANEX = [-3.35, 0, 3.35], LANEC = ["#F2B632", "#27C3C3", "#E5484D"], RINGX = [-4.4, 0, 4.4];
     function laneTexture(idx, text) {
       var c = document.createElement("canvas"); c.width = 320; c.height = 200; var g = c.getContext("2d");
       g.fillStyle = LANEC[idx]; g.fillRect(0, 0, 320, 200); g.fillStyle = "#FFF6E2"; g.fillRect(12, 12, 296, 176);
@@ -631,7 +658,26 @@
       var boardMat = new T.MeshBasicMaterial({ color: "#13232F" }); mats["board" + g.idx] = boardMat; g.boardMat = boardMat;
       var bm = new T.Mesh(new T.PlaneGeometry(10.4, 2.2), boardMat); geos.push(bm.geometry); bm.position.set(0, top + 7.5, z + 0.4); scene.add(bm); g.board = bm;
     }
+    // ---- answer rings (epz-patch:sky): three big rings in the air, an answer sign over each, the question board on top
+    function buildRings(g, q) {
+      var z = -g.f, y = g.ry, gb = new T.Group(); scene.add(gb);
+      g.frameMat = new T.MeshLambertMaterial({ color: "#FFFFFF" }); mats["gate" + g.idx] = g.frameMat;
+      g.sideMat = new T.MeshLambertMaterial({ color: "#2A2F36" }); mats["gside" + g.idx] = g.sideMat;
+      g.fade = 1; g.boardFade = 1; g.q = q; g.doors = []; g.signs = []; g.rings = []; g.state = "wait"; g.first = -1; g.prepared = false;
+      var bar = new T.Mesh(new T.BoxGeometry(13.6, 0.35, 0.35), g.sideMat); geos.push(bar.geometry); bar.position.set(0, y + 3.95, z); gb.add(bar);
+      RINGX.forEach(function (x, i) {
+        var rm = new T.MeshLambertMaterial({ color: LANEC[i], emissive: LANEC[i], emissiveIntensity: 0.25 }); mats["ring" + g.idx + i] = rm;
+        var ring = new T.Mesh(new T.TorusGeometry(1.95, 0.3, 8, 24), rm); geos.push(ring.geometry); ring.position.set(x, y, z); gb.add(ring); g.rings.push(ring);
+        var hang = new T.Mesh(new T.BoxGeometry(0.12, 1.75, 0.12), g.sideMat); geos.push(hang.geometry); hang.position.set(x, y + 3.05, z); gb.add(hang);
+        var sm = new T.MeshLambertMaterial({ color: LANEC[i] }); mats["sign" + g.idx + i] = sm;
+        var m = new T.Mesh(new T.PlaneGeometry(3.1, 1.95), sm); geos.push(m.geometry); m.position.set(x, y + 5.2, z + 0.2); gb.add(m); g.signs.push(m);
+      });
+      var boardMat = new T.MeshBasicMaterial({ color: "#13232F" }); mats["board" + g.idx] = boardMat; g.boardMat = boardMat;
+      var bm = new T.Mesh(new T.PlaneGeometry(10.4, 2.2), boardMat); geos.push(bm.geometry); bm.position.set(0, y + 7.6, z + 0.2); scene.add(bm); g.board = bm;
+      updaters.push(function (dt) { g.rings.forEach(function (r, i) { r.rotation.z += dt * (i - 1 || 0.6) * 0.8; if (r.scale.x > 1) r.scale.setScalar(Math.max(1, r.scale.x - dt * 0.5)); }); });
+    }
     function buildGate(g, q) {
+      if (g.rings) return buildRings(g, q);
       if (g.lanes) return buildLanes(g, q);
       var z = -g.f, top = g.top, stone = (ENV.gate || [])[0] || "#D9C7A3", dark = (ENV.gate || [])[1] || "#8F7A55";
       // the frame gets its own mesh (same boxes, same solids as before) so it can turn see-through once the runner is past it
@@ -783,6 +829,7 @@
     function addPenalty(ms) { R.penaltyMs += ms; elPen.hidden = false; elPen.textContent = "+" + (R.penaltyMs / 1000).toFixed(0) + "s"; elPen.classList.remove("pop"); void elPen.offsetWidth; elPen.classList.add("pop"); }
     function hurt(dirx, dirz, force) {
       if (KART) return kartHurt(dirx, dirz, force);
+      if (SKY) return skyCrash(dirx || 0, dirz || 1);
       if (p.inv > 0 || state !== "race") return;
       var l = Math.sqrt(dirx * dirx + dirz * dirz) || 1; p.vx = dirx / l * force; p.vz = dirz / l * force; p.vy = 8.5; p.grounded = false; p.gs = null; p.dive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.95; p.inv = 1.7; R.hits++; p.hitAir = true; p.down = 0; p.stb = 0; p.cvx = p.cvz = 0; shake(0.35);
       av.mood("dizzy", 1.2); sfx.hit(); burst(p.x, p.y, p.z, 10, ["#FFD93B", "#FFFFFF"], 4, 0.18, 0.6, 6);
@@ -856,6 +903,7 @@
         }
         for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (p.x > zn.x0 && p.x < zn.x1 && p.z > zn.z0 && p.z < zn.z1 && p.y > zn.y0 && p.y < zn.y1 && (!zn.on || zn.on(simT))) { p.x += zn.fx * h; p.z += zn.fz * h; if (zn.fy && p.stun <= 0) { p.vy = Math.min(zn.vmax || 9, p.vy + zn.fy * h); p.padUp = true; p.canDive = true; } } }
         if (KART) { kartStep(h); return; }   /* the go-kart drives instead of running (epz-patch:kart) */
+        if (SKY) { skyStep(h); return; }   /* the glider flies (epz-patch:sky) */
         var a = (state === "race" && p.stun <= 0) ? axis() : { x: 0, y: 0 }, mag = Math.sqrt(a.x * a.x + a.y * a.y);
         var tvx = a.x * MAXSP, tvz = -a.y * MAXSP, acc = p.grounded ? (p.gs && p.gs.ice ? 9 : mag > 0.05 ? 58 : 66) : 36;   // good steering in the air; ice has little grip
         if (p.stun > 0) acc = p.grounded ? 14 : 3;
@@ -1330,17 +1378,101 @@
       if (p.boost > 0 && Math.random() < 0.6) burst(p.x - Math.sin(p.kh) * 1.3, p.y - PH + 0.5, p.z - Math.cos(p.kh) * 1.3, 1, ["#FFB454", "#FFFFFF", "#3DDC84"], 1.2, 0.14, 0.3, 1, 0);
     }
 
+    /* =====================================================================  glider (epz-patch:sky, stage 5)
+       A map with sky: true is flown. The glider flies forward by itself and sinks slowly; steer left and right, push forward to dive
+       (faster, but you lose height), jump = flap (a burst of height). Fans blow you up, green hoops boost you. Hitting a rock or an
+       obstacle sends you tumbling; dropping below the course takes you back to the last checkpoint. Answer rings: fly through the
+       ring with the right answer for a boost; a wrong ring (or no ring) makes the glider stall and drop. */
+    var SKY = !!map.sky, glider = null, GSP = o.easy ? 11.5 : 13, SKYTOP = map.skyTop || 24;
+
+    if (SKY) { p.r = 0.75; p.kh = Math.PI; p.ks = GSP; p.spin = 0; p.boost = 0; p.flapCd = 0; p.flapT = 0; $(".grx-jump").textContent = "FLAP"; $(".grx-jump").setAttribute("aria-label", "Flap"); }
+    function skyCrash(dx, dz) {
+      if (p.inv > 0 || state !== "race") return;
+      p.spin = 0.9; p.inv = 1.8; p.ks = Math.min(p.ks, GSP * 0.35); p.boost = 0; var l = Math.sqrt(dx * dx + dz * dz) || 1; p.vx = dx / l * 3; p.vz = Math.max(0, dz / l) * 3 + 2; p.vy = 2.5;
+      R.hits++; av.mood("dizzy", 1.2); sfx.hit(); shake(0.3); burst(p.x, p.y, p.z, 10, ["#FFD93B", "#FFFFFF"], 4, 0.18, 0.6, 5);
+    }
+    function skyBoost(t) { p.boost = Math.max(p.boost, t); p.ks = Math.max(p.ks, GSP + 6); sfx.pad(); burst(p.x, p.y, p.z + 1, 10, ["#3DDC84", "#FFFFFF", "#9BF2BF"], 3, 0.16, 0.45, 1, 2); }
+    function judgeRing(g) {
+      g.state = "done"; var best = -1, bd = 1e9;
+      RINGX.forEach(function (x, i) { var d = Math.sqrt((p.x - x) * (p.x - x) + (p.y - g.ry) * (p.y - g.ry)); if (d < bd) { bd = d; best = i; } });
+      var missed = bd > 3.4, ok = !missed && best === g.q.correct, given = missed ? "(no ring)" : g.q.options[best];
+      R.answers.push({ q: g.q.prompt, ok: ok, a: given, r: g.q.options[g.q.correct] }); if (ok) R.correct++; else R.wrong++;
+      if (ok) { skyBoost(1.5); sfx.correct(); av.mood("happy", 1.6); banner("ok", "Correct!", g.q.explanation ? esc(g.q.explanation) : "Speed boost!", 2.4); g.rings[best].scale.setScalar(1.25); }
+      else { p.inv = 0; skyCrash(0, 0.001); sfx.wrong(); banner("bad", missed ? "Fly through a ring!" : "Not quite!", "The answer is <u>" + esc(g.q.options[g.q.correct]) + "</u>. " + (g.q.explanation ? esc(g.q.explanation) : ""), 3.6); }
+      elQ.hidden = true; splitAt(g);
+    }
+    function skyStep(h) {
+      var racing = state === "race", a = racing && p.spin <= 0 ? axis() : { x: 0, y: 0 };
+      p.spin = Math.max(0, p.spin - h); p.boost = Math.max(0, p.boost - h); p.flapCd = Math.max(0, p.flapCd - h); p.flapT = Math.max(0, p.flapT - h);
+      if (!racing && state !== "finish") { p.vx = p.vz = p.vy = 0; p.ks = GSP; jumpQueued = false; p.face = p.kh; return; }   /* hover on the start line until GO */
+      // heading: steer, with a gentle pull back to straight ahead; never more than about 45 degrees off the course
+      var yaw = p.kh - Math.PI; yaw -= a.x * 1.7 * h; if (Math.abs(a.x) < 0.2) yaw = damp(yaw, 0, 0.9, h); yaw = clamp(yaw, -0.8, 0.8); p.kh = Math.PI + yaw;
+      // speed: dive (push forward) for more speed, boosts on top; after the finish the glider slows and hovers
+      var dive = a.y > 0.45, target = !racing ? 0 : p.spin > 0 ? GSP * 0.4 : GSP + (dive ? 5 : 0) + (p.boost > 0 ? 7 : 0);
+      p.ks = toward(p.ks, target, (p.ks < target ? (p.boost > 0 ? 30 : 7) : 6) * h);
+      // lift: a slow glide; dive sinks faster; a flap gives a burst of height (short cooldown)
+      if (jumpQueued) { jumpQueued = false; if (racing && p.flapCd <= 0 && p.spin <= 0) { p.vy = Math.max(p.vy, 0) + 5.6; p.flapCd = 0.3; p.flapT = 0.35; sfx.jump(); burst(p.x, p.y + 0.6, p.z + 0.6, 4, ["#FFFFFF", "#E3F2FF"], 1.6, 0.14, 0.3, -1, 2); } }
+      var sink = dive ? -8 : p.spin > 0 ? -7 : -3.2;
+      if (!racing) { p.vy = damp(p.vy, 0, 3, h); }
+      else { p.vy -= (p.vy > sink ? 11 : 0) * h; if (p.vy < sink) p.vy = damp(p.vy, sink, 4, h); }
+      // fans: a column of rising air
+      for (var li = 0; li < lifts.length; li++) { var L = lifts[li]; if (p.x > L.x0 && p.x < L.x1 && p.z > L.z0 && p.z < L.z1 && p.y > L.y0 && p.y < L.y1) p.vy = toward(p.vy, L.v, 40 * h); }
+      for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (p.x > zn.x0 && p.x < zn.x1 && p.z > zn.z0 && p.z < zn.z1 && p.y > zn.y0 && p.y < zn.y1 && (!zn.on || zn.on(simT))) { p.x += (zn.fx || 0) * 0.55 * h; } }   /* crosswind */
+      if (p.y > SKYTOP && p.vy > 0) p.vy = damp(p.vy, -1, 6, h);   /* the ceiling: you cannot fly over the whole course */
+      // boost hoops
+      if (racing) for (var hi2 = 0; hi2 < hoops.length; hi2++) { var ho = hoops[hi2]; if (!ho.got && Math.abs(p.z - ho.z) < 0.9 && Math.hypot(p.x - ho.x, p.y - ho.y) < ho.r) { ho.got = 1.2; skyBoost(1.2); } if (ho.got) ho.got = Math.max(0, ho.got - h); }
+      var fx = Math.sin(p.kh), fz = Math.cos(p.kh);
+      p.vx = damp(p.vx, fx * p.ks, p.spin > 0 ? 1.5 : 6, h); p.vz = damp(p.vz, fz * p.ks, p.spin > 0 ? 1.5 : 6, h);
+      p.grounded = false; p.gs = null;
+      var x0 = p.x, z0 = p.z, want = (p.vx * fx + p.vz * fz) * h;
+      near(); p.x += p.vx * h; collide(0); p.z += p.vz * h; collide(2); p.y += p.vy * h; collide(1);
+      for (var i = 0; i < dyn.length; i++) { var s = dyn[i]; if (s.on && overlaps(s) && p.gs !== s) { collide(0); collide(2); break; } }
+      // a wall or a rock in front: crash (sliding along the top of an island is fine)
+      var moved = (p.x - x0) * fx + (p.z - z0) * fz; if (racing && want > 4 * h && moved < want * 0.45 && !p.grounded) skyCrash(-fx, -fz);   /* the collision stopped most of this step: a crash */
+      if (p.grounded) { p.ks = Math.max(0, p.ks - 4 * h); if (Math.random() < 0.2) burst(p.x, p.y - PH, p.z, 1, ["#FFFFFF", "#D9DDE2"], 1.2, 0.12, 0.3, 1, 6); }
+      if (racing) for (var hz = 0; hz < hazards.length; hz++) { if (!hazards[hz](p, kb)) continue; if (!kb.back) skyCrash(kb.x || 0, kb.z || 1); else { p.ks = 2; p.vz = 4; } kb.back = kb.soft = kb.cone = false; kb.f = 0; break; }
+      if (racing) for (var gi = 0; gi < gates.length; gi++) { var gg = gates[gi]; if (gg.rings && gg.q && gg.state !== "done" && -p.z >= gg.f) judgeRing(gg); }
+      if (p.y < (map.skyFloor || -8) && racing) { respawn(); p.y += 3; p.kh = Math.PI; p.ks = GSP * 0.6; p.vy = 2; p.spin = 0; p.boost = 0; }
+      p.face = p.kh; p.turn = damp(p.turn || 0, clamp(a.x, -1, 1), 6, h);
+    }
+    function buildGlider() {
+      var top = (o.colors && (o.colors.top || o.colors.shirt)) || "#2F6FDE", g = new T.Group();
+      function bx(w, h, d, c, x, y, z, rz, ry) { var m = dynBox(w, h, d, c); scene.remove(m); m.position.set(x, y, z); if (rz) m.rotation.z = rz; if (ry) m.rotation.y = ry; g.add(m); return m; }
+      // the wing: a wide arrow-shaped sail with a coloured middle, white tips and a stripe, a keel and the A-frame bar the pilot holds
+      bx(1.6, 0.1, 2.3, top, 0, 2.05, 0.1);
+      [-1, 1].forEach(function (k) {
+        bx(2.3, 0.09, 1.7, k < 0 ? "#FFFFFF" : "#FFFFFF", k * 1.85, 1.98, -0.25, k * 0.1, k * 0.32);
+        bx(1.1, 0.08, 1.0, top, k * 3.25, 1.9, -0.75, k * 0.16, k * 0.4);
+        bx(0.08, 0.95, 0.08, "#2A2F36", k * 0.55, 1.55, 0.35, k * -0.35);
+      });
+      bx(0.25, 0.07, 2.2, "#F2B632", 0, 2.12, 0.1);
+      bx(0.12, 0.12, 2.6, "#2A2F36", 0, 2.0, -0.1);          // keel
+      bx(1.25, 0.08, 0.08, "#2A2F36", 0, 1.1, 0.35);         // the bar
+      g.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
+      scene.add(g); return { g: g, roll: 0, pitch: 0 };
+    }
+    function drawGlider(dt) {
+      if (!glider) glider = buildGlider();
+      var g = glider.g, spinA = p.spin > 0 ? Math.sin((0.9 - p.spin) * 14) * 0.5 : 0;
+      glider.roll = damp(glider.roll, -(p.turn || 0) * 0.45 + spinA, 6, dt); glider.pitch = damp(glider.pitch, clamp(p.vy * 0.04, -0.35, 0.3) + (p.flapT > 0 ? -0.15 : 0), 6, dt);
+      g.position.set(p.x, p.y - PH, p.z); g.rotation.set(glider.pitch, p.kh, glider.roll, "YXZ");
+      av.root.position.set(p.x - Math.sin(p.kh) * 0.6, p.y - PH - 0.15, p.z - Math.cos(p.kh) * 0.6); av.root.rotation.set(glider.pitch * 0.5, p.kh, glider.roll * 0.8, "YXZ");   /* hanging a little behind the wing centre */
+      for (var i = 0; i < hoops.length; i++) { var ho = hoops[i]; ho.m.rotation.z += dt * 1.5; }
+      if (p.boost > 0 && Math.random() < 0.6) burst(p.x, p.y + 1, p.z + 1.2, 1, ["#FFFFFF", "#9BF2BF"], 1, 0.12, 0.3, 0, 0);
+    }
+
     /* ---------- camera ---------- */
     var cam = { x: 0, y: 6, z: 12, ly: 1, lx: 0, dist: 10.5, hgt: 5.6, ahead: 8 }, camSnap = true, orbit = 0;
     function updateCamera(dt) {
       var aspectK = clamp((1.3 - view.asp) / 0.9, 0, 1), tDist = 10.2 + aspectK * 4.5, tH = 5.5 + aspectK * 2.2, tAhead = 8;
       if (KART) { tDist += 2.2; tH += 0.3; tAhead = 13; }   /* a little further back at kart speed */
+      if (SKY) { tDist += 1.6; tH = 2.6 + aspectK * 1.2; tAhead = 14; }   /* the glider: behind and only a little above, looking ahead */
       if (nearGate && nearGate.state !== "done") { tDist += 1.8; tH += 0.9; tAhead = 11; }
-      var tx = KART ? p.x - Math.sin(p.kh) * tDist * 0.45 : p.x * 0.62, ty = p.y, tz = p.z + tDist;   /* the kart camera follows fully and swings a little behind the heading */
+      var tx = KART || SKY ? p.x - Math.sin(p.kh) * tDist * 0.45 : p.x * 0.62, ty = p.y, tz = p.z + tDist;   /* the kart camera follows fully and swings a little behind the heading */
       if (state === "intro") { /* overview flies in */ }
       var yTarget = ty + tH, k = camSnap ? 1000 : 1;
       cam.dist = damp(cam.dist, tDist, 2 * k, dt); cam.hgt = damp(cam.hgt, tH, 2 * k, dt); cam.ahead = damp(cam.ahead, tAhead, 2 * k, dt);
-      cam.x = damp(cam.x, tx, 4.2 * k, dt); cam.ly = damp(cam.ly, ty, (p.grounded ? 4.5 : 2.2) * k, dt); cam.lx = damp(cam.lx, KART ? p.x + Math.sin(p.kh) * tAhead * 0.6 : p.x * 0.8, 5 * k, dt);
+      cam.x = damp(cam.x, tx, 4.2 * k, dt); cam.ly = damp(cam.ly, ty, (p.grounded ? 4.5 : 2.2) * k, dt); cam.lx = damp(cam.lx, KART || SKY ? p.x + Math.sin(p.kh) * tAhead * 0.6 : p.x * 0.8, 5 * k, dt);
       cam.z = p.z + cam.dist;
       var py = cam.ly + cam.hgt, lz = p.z - cam.ahead, ly = cam.ly + 1.1;
       if (state === "count" || state === "intro") {
@@ -1428,14 +1560,15 @@
         if (state === "race") for (var c = 0; c < coins.length; c++) { var co = coins[c]; if (!co.got && Math.abs(co.z - p.z) < 1.2 && Math.abs(co.x - p.x) < 1.2 && Math.abs(co.y - (p.y)) < 1.7) { co.got = true; R.coins++; elCoins.textContent = R.coins; sfx.coin(); burst(co.x, co.y, co.z, 6, ["#FFD93B", "#FFFFFF"], 2.5, 0.12, 0.5, 3, 4); } }
         // gates ahead: prepare textures, show the question card
         nearGate = null; for (var g = 0; g < gates.length; g++) { var gg = gates[g], d = gg.f - (-p.z); if (d > -3 && d < 170) prepareGate(gg); if (gg.state !== "done" && d > -1 && (!nearGate || gg.f < nearGate.f)) nearGate = gg; }
-        var showQ = nearGate && (nearGate.f - (-p.z)) < (KART ? 125 : 62) && state === "race";   /* about 7 s of reading time at kart speed */ if (showQ) { if (elQ.dataset.g !== String(nearGate.idx)) { elQ.dataset.g = nearGate.idx; showQuestion(nearGate); } } else if (!elQ.hidden && (!nearGate || state !== "race")) { elQ.hidden = true; elQ.dataset.g = ""; }
+        var showQ = nearGate && (nearGate.f - (-p.z)) < (KART ? 125 : SKY ? 95 : 62) && state === "race";   /* about 7 s of reading time at kart speed */ if (showQ) { if (elQ.dataset.g !== String(nearGate.idx)) { elQ.dataset.g = nearGate.idx; showQuestion(nearGate); } } else if (!elQ.hidden && (!nearGate || state !== "race")) { elQ.hidden = true; elQ.dataset.g = ""; }
         // checkpoints
         for (var k = 0; k < checkpoints.length; k++) if (-p.z >= checkpoints[k].f && k > p.cp) p.cp = k;
         // avatar
         av.root.position.set(p.x, p.y - PH, p.z); av.root.rotation.y = p.face; placeBlob();
         var sp = Math.min(1, Math.sqrt(p.vx * p.vx + p.vz * p.vz) / MAXSP);
-        av.update({ speed: sp, vy: p.vy, ground: KART || p.grounded, spin: p.spin > 0, pose: KART ? "kart" : state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.down > 0 ? "down" : p.stun > 0 && !p.grounded && p.hitAir ? "tumble" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : p.stb > 0 ? "stumble" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn, down: p.down, stb: p.stb / STUMBLE_T, skid: p.skid, ice: p.ice }, dt);
+        av.update({ speed: sp, vy: p.vy, ground: KART || SKY || p.grounded, spin: p.spin > 0, flap: p.flapT > 0, pose: KART ? "kart" : SKY ? "glide" : state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.down > 0 ? "down" : p.stun > 0 && !p.grounded && p.hitAir ? "tumble" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : p.stb > 0 ? "stumble" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn, down: p.down, stb: p.stb / STUMBLE_T, skid: p.skid, ice: p.ice }, dt);
         if (KART) drawKart(dt);   /* the kart, with the character placed on its seat */
+        if (SKY) drawGlider(dt);   /* the glider, with the character hanging under the wing */
         if (p.celebrate > 0 && state === "race") av.root.position.y += 0;
         // coins spin (only the ones near)
         coinT += dt; if (coinMesh) { for (var ci = 0; ci < coins.length; ci++) { var cc = coins[ci]; if (cc.got) { tmpO.scale.setScalar(0); } else if (Math.abs(cc.z - p.z) < 90) { tmpO.position.set(cc.x, cc.y + Math.sin(coinT * 3 + ci) * 0.12, cc.z); tmpO.rotation.set(0, coinT * 3 + ci, 0); tmpO.scale.setScalar(1); } else { tmpO.scale.setScalar(1); tmpO.position.set(cc.x, cc.y, cc.z); tmpO.rotation.set(0, ci, 0); } tmpO.updateMatrix(); coinMesh.setMatrixAt(ci, tmpO.matrix); } coinMesh.instanceMatrix.needsUpdate = true; }

@@ -926,6 +926,11 @@
           ll = rl = -1.45; lzl = 0.1; lzr = -0.1; ty = 0.36; tk = 30; flat = true; bx = -0.06;
           if (st.spin) { la = -2.7 + Math.sin(A.t * 20) * 0.4; ra = -2.7 - Math.sin(A.t * 20) * 0.4; az = 0.5; hz = Math.sin(A.t * 11) * 0.3; }
           else { la = ra = -1.15; az = 0.16; hz = -(st.turn || 0) * 0.18; hx = -0.05; }
+        } else if (st.pose === "glide") {
+          // hanging under the glider (epz-patch:sky): body stretched out flat, hands up on the bar, head up to see ahead; a flap kicks the legs, a tumble flails
+          flat = true; tl = 1.3; ty = 0.95; tk = 14; hx = -0.75; az = 0.22;
+          la = ra = -0.55; ll = 0.08 + (st.flap ? Math.sin(A.t * 30) * 0.45 : Math.sin(A.t * 3) * 0.06); rl = 0.08 - (st.flap ? Math.sin(A.t * 30) * 0.45 : Math.sin(A.t * 3) * 0.06);
+          if (st.spin) { la = -2.4 + Math.sin(A.t * 20) * 0.9; ra = -2.4 - Math.sin(A.t * 20) * 0.9; az = 0.9; ll = Math.sin(A.t * 17) * 0.7; rl = -ll; hz = Math.sin(A.t * 13) * 0.3; }
         } else if (!st.ground) {
           var up = st.vy > 0;
           la = ra = up ? -2.6 : -2.3 + Math.sin(A.t * 22) * 0.35; az = up ? 0.45 : 0.9;
