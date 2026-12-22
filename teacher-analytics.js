@@ -15,7 +15,8 @@
     easy: ["Easy course", "\u{1F7E2}", "learn"], medium: ["Medium course", "\u{1F7E1}", "learn"], hard: ["Hard course", "\u{1F534}", "learn"],
     skills: ["Skill practice", "\u{1F4DA}", "learn"], quick: ["Quick round", "⚡", "learn"], book: ["Book lessons", "\u{1F4D6}", "learn"],
     word: ["Word of the Day", "\u{1F4C5}", "learn"], gaterush: ["Gate Rush", "\u{1F3C3}", "game"], boss: ["Boss Battle", "\u{1F47E}", "game"],
-    bookrush: ["Boss Rush (Book)", "\u{1F409}", "game"], box: ["Lucky Box", "\u{1F381}", "game"]
+    bookrush: ["Boss Rush (Book)", "\u{1F409}", "game"], box: ["Lucky Box", "\u{1F381}", "game"],
+    book10: ["Grade 10 Book lessons", "\u{1F4D8}", "learn"]   // epz-patch:book10 (book10/book.js: stages and lesson assessments)
   };
   var COURSES = ["easy", "medium", "hard"];
   var modeName = function (m) { return (MODES[m] || [m || "Other"])[0]; };
@@ -35,6 +36,8 @@
   var titles = {};
   function topicName(mode, topic) {
     if (!topic) return "";
+    var b10 = mode === "book10" && /^u(\d+)-(\d+)(?:\/s(\d+))?$/.exec(topic);   // epz-patch:book10: "u1-1" = Unit 1 Lesson 1, "u1-1/s3" = its Stage 3
+    if (b10) return "Unit " + b10[1] + " · Lesson " + b10[2] + (b10[3] ? " · Stage " + b10[3] : " · Assessment");
     var m = /^([a-z]+)-(\d+)$/.exec(topic), L = courseLib[mode] && window[courseLib[mode]];
     if (m && L && L.SKILLS) { var S = L.SKILLS.filter(function (x) { return x.k === m[1]; })[0]; if (S && S.parts[+m[2] - 1]) return S.parts[+m[2] - 1]; }
     if (m && courseLib[mode]) return skillName(m[1]) + " · Part " + m[2];

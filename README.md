@@ -14,6 +14,16 @@ A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
 - More maps later: add a file that registers `GR.maps.<id>` (see `gaterush/map-fort.js`); the engine does not change.
 - Map check (developer tool, not linked from the site): serve the folder and open `gaterush/check-maps.html`. It builds every map in Normal and Easy parkour and reports whether the finish can be reached, how hard the hardest required jump is in each stretch between gates, whether any question gate can be skipped, fairness warnings, and obstacles that repeat across maps. Run it after every map change.
 
+## Grade 10 Book (`#book`, Grade 10 only)
+
+Lessons that follow the Grade 10 Classbook *English for Me 10B*, so students can prepare before the teacher's lesson. Grade 10 students (and guests practising Grade 10) see it on the Book tab. Grade 9 keeps its own Book path; Grades 11 and 12 are unchanged.
+
+- Code: `book10/book.js` (units and lessons, lesson page, stage player, final assessment and report, progress), loaded only when a Grade 10 student opens the Book tab.
+- Content: `book10/data/<lesson>.js` (for example `u1-1.js` = Unit 1, Lesson 1). Each Classbook section is its own lesson: Overview, Reading and Understanding, Grammar and Vocabulary, Listening and Speaking, Writing, Project. A lesson goes live when its file exists and its id is in `B.READY` in `book10/book.js`.
+- A lesson = learning stages (explanations, new words with IPA, Arabic and an example, practice with immediate feedback and a second question after a mistake) and a final assessment (score, percentage, topics understood, topics to practise, links back to the right stage).
+- Progress: `state.b10`, per grade and class (lesson started, stages done, word results, assessment scores, time). The assessment is a normal round (`b10-<lesson>`), so points and ranking work as usual. The Teacher panel shows stages and assessments as "Grade 10 Book lessons".
+- Written so far: Unit 1, Lesson 1 (Overview, pages 2–3).
+
 ## Easy Level course (`#easy`)
 
 7 skills, 45 topics, 225 tests, 2,250 questions: one shared curriculum for Grades 9 to 12, with progress kept per grade and class (`state.easy`).
