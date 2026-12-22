@@ -147,13 +147,14 @@
     function dynBox(sx, sy, sz, color, extra) { var m = new T.Mesh(boxGeo(sx, sy, sz), matFor(color, extra)); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; }
 
     /* ---------- world containers ---------- */
-    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [], dangers = [], spawns = [], sweeps = [];
+    var batch = new Batch(), solids = [], dyn = [], grid = {}, hazards = [], updaters = [], gates = [], coins = [], checkpoints = [], decoBatch = new Batch(), zones = [], dangers = [], spawns = [], sweeps = [], boosts = [], kpath = null;
     var simT = 0, finishF = 0, startPos = { x: 0, y: 0, z: 0 }, stamp = 0, S = null;
     function mkSolid(minx, maxx, miny, maxy, minz, maxz, extra) {
       var s = Object.assign({ minx: minx, maxx: maxx, miny: miny, maxy: maxy, minz: minz, maxz: maxz, on: true, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0, stamp: 0 }, extra || {});
       s.cx = (minx + maxx) / 2; s.cy = (miny + maxy) / 2; s.cz = (minz + maxz) / 2; return s;
     }
     function gridAdd(s) { for (var c = Math.floor(s.minz / CELL); c <= Math.floor(s.maxz / CELL); c++) (grid[c] || (grid[c] = [])).push(s); }
+    function roadX(f) { var P = kpath.pts; if (f <= P[0][0]) return P[0][1]; for (var i = 1; i < P.length; i++) if (f <= P[i][0]) { var k = (f - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); k = k * k * (3 - 2 * k); return P[i - 1][1] + (P[i][1] - P[i - 1][1]) * k; } return P[P.length - 1][1]; }   /* road centre at f (eased between points) */
     function setBox(s, cx, cy, cz, hx, hy, hz) { s.minx = cx - hx; s.maxx = cx + hx; s.miny = cy - hy; s.maxy = cy + hy; s.minz = cz - hz; s.maxz = cz + hz; s.cx = cx; s.cy = cy; s.cz = cz; }
 
     /* ---------- the builder handed to the map ---------- */
@@ -491,6 +492,38 @@
       coinLine: function (x0, y0, f0, x1, y1, f1, n) { for (var i = 0; i < n; i++) { var t = n === 1 ? 0 : i / (n - 1); B.coin(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, f0 + (f1 - f0) * t); } },
       checkpoint: function (f, x, y) { checkpoints.push({ f: f, x: x || 0, y: y, z: -f }); },
       gate: function (f, top) { gates.push({ f: f, top: top, idx: gates.length }); return gates[gates.length - 1]; },
+      // ---- epz-patch:kart (stage 4): kart track pieces ----------------------------------------------------------------
+      // answer lanes: the road splits into three lanes under answer signs; drive through the right one (the road is centred on x = 0 there)
+      lanegate: function (f, top) { gates.push({ f: f, top: top, idx: gates.length, lanes: true }); return gates[gates.length - 1]; },
+      // the road: painted on the ground along a curve (pts: [[f, x], ...], w wide); off the road the grass slows the kart
+      kroad: function (d) {
+        kpath = { pts: d.pts, w: d.w || 10 }; var y = d.y || 0, w = kpath.w;
+        for (var f = d.pts[0][0]; f < d.pts[d.pts.length - 1][0]; f += 1) {
+          var cx = roadX(f + 0.5), stripe = Math.floor(f / 2) % 2;
+          decoBatch.box(cx, y + 0.02, -(f + 0.5), w, 0.04, 1.02, d.color || "#5B6670");
+          [-1, 1].forEach(function (k) { decoBatch.box(cx + k * (w / 2 - 0.3), y + 0.04, -(f + 0.5), 0.6, 0.04, 1.02, stripe ? "#FFFFFF" : (d.edge || "#E5484D")); });
+          if (Math.floor(f / 3) % 2 === 0) decoBatch.box(cx, y + 0.04, -(f + 0.5), 0.25, 0.04, 1.02, "#F2F2F2");
+        }
+      },
+      // boost pad: arrows on the road; driving over it gives a burst of speed
+      boostpad: function (x, f, y) {
+        boosts.push({ x0: x - 1.6, x1: x + 1.6, z0: -f - 1.8, z1: -f + 1.8, y: y });
+        decoBatch.box(x, y + 0.05, -f, 3.2, 0.05, 3.6, "#13232F");
+        for (var i = 0; i < 3; i++) { decoBatch.box(x - 0.55, y + 0.08, -(f - 1.2 + i * 1.1), 1.1, 0.04, 0.35, "#3DDC84"); decoBatch.box(x + 0.55, y + 0.08, -(f - 1.2 + i * 1.1), 1.1, 0.04, 0.35, "#3DDC84"); decoBatch.box(x, y + 0.08, -(f - 1.35 + i * 1.1), 0.5, 0.04, 0.4, "#9BF2BF"); }
+      },
+      // traffic cone: a bump (no crash): it pushes you aside, slows you and tips over, then stands up again
+      cone: function (x, f, y) {
+        var g = new T.Group(); g.position.set(x, y, -f); scene.add(g);
+        var c1 = dynBox(0.7, 0.18, 0.7, "#E8590C"); scene.remove(c1); c1.position.y = 0.09; g.add(c1);
+        var c2 = dynBox(0.42, 0.5, 0.42, "#FF8A3D"); scene.remove(c2); c2.position.y = 0.43; g.add(c2);
+        var c3 = dynBox(0.46, 0.12, 0.46, "#FFFFFF"); scene.remove(c3); c3.position.y = 0.5; g.add(c3);
+        var st = { t: 0 };
+        updaters.push(function (dt) { if (st.t > 0) { st.t -= dt; g.rotation.x = Math.min(1.4, (2.5 - st.t) * 4) * (st.t > 0.4 ? 1 : st.t / 0.4); } else g.rotation.x = 0; });
+        hazards.push(function (p, out) {
+          if (st.t > 0 || Math.abs(p.x - x) > 0.35 + (p.r || PR) || Math.abs(p.z + f) > 0.35 + (p.r || PR) || p.y - PH > y + 0.7) return false;
+          st.t = 2.5; out.soft = true; out.cone = true; out.x = p.x >= x ? 1 : -1; out.z = 0; return true;
+        });
+      },
       finish: function (f, top) { finishF = f; B.finishTop = top; },
       start: function (x, y, f) { startPos = { x: x, y: y, z: -f }; },
       palm: function (x, y, f) {
@@ -566,7 +599,40 @@
       var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; texs.push(t); return t;
     }
     var woodSide = null, doorGeo = new T.BoxGeometry(1, 1, 1); geos.push(doorGeo);   // a stock box: it has one group per face, which the 6-material door needs
+    // ---- answer lanes (epz-patch:kart): three lanes, a sign over each, the question board on top
+    var LANEX = [-3.35, 0, 3.35], LANEC = ["#F2B632", "#27C3C3", "#E5484D"];
+    function laneTexture(idx, text) {
+      var c = document.createElement("canvas"); c.width = 320; c.height = 200; var g = c.getContext("2d");
+      g.fillStyle = LANEC[idx]; g.fillRect(0, 0, 320, 200); g.fillStyle = "#FFF6E2"; g.fillRect(12, 12, 296, 176);
+      g.fillStyle = LANEC[idx]; g.beginPath(); g.arc(160, 48, 30, 0, 7); g.fill(); g.strokeStyle = "#13232F"; g.lineWidth = 4; g.stroke();
+      g.fillStyle = "#13232F"; g.font = "900 36px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("ABC"[idx], 160, 50);
+      var fs = 34, lines; g.textBaseline = "alphabetic";
+      for (; fs >= 16; fs -= 2) { g.font = "800 " + fs + "px system-ui,sans-serif"; lines = wrapText(g, text, 280, fs * 1.15, 3); if (lines.length * fs * 1.15 <= 104 && String(lines.join(" ")).length >= String(text).length - 1) break; }
+      var y0 = 140 - (lines.length - 1) * fs * 0.58 + fs * 0.3; lines.forEach(function (ln, i) { g.fillText(ln, 160, y0 + i * fs * 1.15); });
+      var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; texs.push(t); return t;
+    }
+    function buildLanes(g, q) {
+      var z = -g.f, top = g.top, gb = new Batch(), post = (ENV.gate || [])[0] || "#2A2F36";
+      var gblock = function (x0, x1, f0, f1, y0, y1, color, noSolid) { gb.box((x0 + x1) / 2, (y0 + y1) / 2, -(f0 + f1) / 2, x1 - x0, y1 - y0, f1 - f0, color); if (!noSolid) { var so = mkSolid(x0, x1, y0, y1, -f1, -f0); solids.push(so); gridAdd(so); } };
+      [-1, 1].forEach(function (k) { gblock(k * 5.2 - 0.4, k * 5.2 + 0.4, g.f - 0.4, g.f + 0.4, top, top + 6.4, post); });
+      gblock(-5.6, 5.6, g.f - 0.35, g.f + 0.35, top + 5.6, top + 6.2, post, true);
+      // lane dividers: low walls from 12 before the line to 2 after it, with a striped bumper at the front
+      [-1.68, 1.68].forEach(function (x) { gblock(x - 0.22, x + 0.22, g.f - 12, g.f + 2, top, top + 0.55, "#FFFFFF"); for (var s = 0; s < 3; s++) gb.box(x, top + 0.3, -(g.f - 12 + 0.25 + s * 0.6), 0.5, 0.62, 0.28, s % 2 ? "#13232F" : "#F2B632"); });
+      // each lane painted in its answer colour before the line
+      LANEX.forEach(function (x, i) { decoBatch.box(x, top + 0.06, -(g.f - 6), 2.6, 0.04, 9, LANEC[i]); decoBatch.box(x, top + 0.07, -(g.f - 6), 1.6, 0.04, 7.6, "#FFF6E2"); });
+      g.frameMat = new T.MeshLambertMaterial({ color: "#FFFFFF", map: blockTex, vertexColors: true }); mats["gate" + g.idx] = g.frameMat;
+      scene.add(gb.mesh(g.frameMat)); g.fade = 1; g.boardFade = 1;
+      g.sideMat = new T.MeshLambertMaterial({ color: "#2A2F36" }); mats["gside" + g.idx] = g.sideMat;
+      g.q = q; g.doors = []; g.signs = []; g.state = "wait"; g.first = -1; g.prepared = false;
+      LANEX.forEach(function (x, i) {
+        var sm = new T.MeshLambertMaterial({ color: LANEC[i] }); mats["sign" + g.idx + i] = sm;
+        var m = new T.Mesh(new T.PlaneGeometry(3.1, 1.95), sm); geos.push(m.geometry); m.position.set(x, top + 4.5, z + 0.4); scene.add(m); g.signs.push(m);
+      });
+      var boardMat = new T.MeshBasicMaterial({ color: "#13232F" }); mats["board" + g.idx] = boardMat; g.boardMat = boardMat;
+      var bm = new T.Mesh(new T.PlaneGeometry(10.4, 2.2), boardMat); geos.push(bm.geometry); bm.position.set(0, top + 7.5, z + 0.4); scene.add(bm); g.board = bm;
+    }
     function buildGate(g, q) {
+      if (g.lanes) return buildLanes(g, q);
       var z = -g.f, top = g.top, stone = (ENV.gate || [])[0] || "#D9C7A3", dark = (ENV.gate || [])[1] || "#8F7A55";
       // the frame gets its own mesh (same boxes, same solids as before) so it can turn see-through once the runner is past it
       var gb = new Batch();
@@ -596,6 +662,7 @@
     function prepareGate(g) {
       if (g.prepared || !g.q) return; g.prepared = true;
       g.doors.forEach(function (s, i) { var m = s.mesh.material[4]; m.map = doorTexture(i, g.q.options[i]); m.color.set("#FFFFFF"); m.needsUpdate = true; });
+      (g.signs || []).forEach(function (m, i) { m.material.map = laneTexture(i, g.q.options[i]); m.material.color.set("#FFFFFF"); m.material.needsUpdate = true; });
       g.boardMat.map = boardTexture(g.q.prompt, "QUESTION " + (g.idx + 1) + " OF " + gates.length); g.boardMat.color.set("#FFFFFF"); g.boardMat.needsUpdate = true;
     }
 
@@ -609,7 +676,7 @@
         var g = gates[i], passed = g.state === "done" && -p.z > g.f - 1, camBehind = camera.position.z > -g.f - 1.4;
         var tgt = passed && camBehind ? 0.15 : 1; if (g.fade === tgt && (!passed || g.boardFade === 0)) continue;
         g.fade = damp(g.fade, tgt, 9, dt); if (Math.abs(g.fade - tgt) < 0.003) g.fade = tgt;
-        setFade(g.frameMat, g.fade); setFade(g.sideMat, g.fade); g.doors.forEach(function (d) { setFade(d.mesh.material[4], g.fade); });
+        setFade(g.frameMat, g.fade); setFade(g.sideMat, g.fade); g.doors.forEach(function (d) { setFade(d.mesh.material[4], g.fade); }); (g.signs || []).forEach(function (m) { setFade(m.material, g.fade); });
         if (passed) { g.boardFade = Math.max(0, g.boardFade - dt / 0.3); setFade(g.boardMat, g.boardFade); if (g.boardFade === 0) g.board.visible = false; }
       }
     }
@@ -715,6 +782,7 @@
     /* ---------- gameplay events ---------- */
     function addPenalty(ms) { R.penaltyMs += ms; elPen.hidden = false; elPen.textContent = "+" + (R.penaltyMs / 1000).toFixed(0) + "s"; elPen.classList.remove("pop"); void elPen.offsetWidth; elPen.classList.add("pop"); }
     function hurt(dirx, dirz, force) {
+      if (KART) return kartHurt(dirx, dirz, force);
       if (p.inv > 0 || state !== "race") return;
       var l = Math.sqrt(dirx * dirx + dirz * dirz) || 1; p.vx = dirx / l * force; p.vz = dirz / l * force; p.vy = 8.5; p.grounded = false; p.gs = null; p.dive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.95; p.inv = 1.7; R.hits++; p.hitAir = true; p.down = 0; p.stb = 0; p.cvx = p.cvz = 0; shake(0.35);
       av.mood("dizzy", 1.2); sfx.hit(); burst(p.x, p.y, p.z, 10, ["#FFD93B", "#FFFFFF"], 4, 0.18, 0.6, 6);
@@ -753,9 +821,9 @@
       for (var c = c0; c <= c1; c++) { var a = grid[c]; if (a) for (var i = 0; i < a.length; i++) { var s = a[i]; if (s.stamp !== stamp) { s.stamp = stamp; cand.push(s); } } }
       for (var j = 0; j < dyn.length; j++) cand.push(dyn[j]);
     }
-    function overlaps(s, b) { b = b || p; return b.x + PR > s.minx && b.x - PR < s.maxx && b.y + PH > s.miny && b.y - PH < s.maxy && b.z + PR > s.minz && b.z - PR < s.maxz; }
+    function overlaps(s, b) { b = b || p; var r = b.r || PR; return b.x + r > s.minx && b.x - r < s.maxx && b.y + PH > s.miny && b.y - PH < s.maxy && b.z + r > s.minz && b.z - r < s.maxz; }   /* b.r: a wider body (the kart) */
     function collide(axis, b) {
-      var q = b || p, me = q === p;
+      var q = b || p, me = q === p, rr = q.r || PR;
       for (var i = 0; i < cand.length; i++) {
         var s = cand[i]; if (!s.on || !overlaps(s, q)) continue;
         if (s.door && me) { var r = onDoor(s); if (r === "break") continue; }
@@ -767,8 +835,8 @@
           var feet = q.y - PH;
           if (!s.door && s.maxy - feet < 0.02) continue;   // the floor we stand on (feet a hair inside it) is never a wall: a hit that launches you up must not push you out sideways
           if (!s.door && s.maxy - feet <= STEP && s.maxy - feet > 0 && q.vy <= 0.5) { q.y = s.maxy + PH; q.grounded = true; q.gs = s; continue; }
-          if (axis === 0) { if (q.x < s.cx) q.x = s.minx - PR; else q.x = s.maxx + PR; if (q.vx * (q.x - s.cx) > 0) q.vx = 0; }
-          else { if (q.z < s.cz) q.z = s.minz - PR; else q.z = s.maxz + PR; if (q.vz * (q.z - s.cz) > 0) q.vz = 0; }
+          if (axis === 0) { if (q.x < s.cx) q.x = s.minx - rr; else q.x = s.maxx + rr; if (q.vx * (q.x - s.cx) > 0) q.vx = 0; }
+          else { if (q.z < s.cz) q.z = s.minz - rr; else q.z = s.maxz + rr; if (q.vz * (q.z - s.cz) > 0) q.vz = 0; }
         }
       }
     }
@@ -787,6 +855,7 @@
           if (p.gs.spin) { var sa = p.gs.spin.w * h, rx = p.x - p.gs.spin.cx, rz = p.z - p.gs.spin.cz; p.x = p.gs.spin.cx + rx * Math.cos(sa) - rz * Math.sin(sa); p.z = p.gs.spin.cz + rx * Math.sin(sa) + rz * Math.cos(sa); }
         }
         for (var zi = 0; zi < zones.length; zi++) { var zn = zones[zi]; if (p.x > zn.x0 && p.x < zn.x1 && p.z > zn.z0 && p.z < zn.z1 && p.y > zn.y0 && p.y < zn.y1 && (!zn.on || zn.on(simT))) { p.x += zn.fx * h; p.z += zn.fz * h; if (zn.fy && p.stun <= 0) { p.vy = Math.min(zn.vmax || 9, p.vy + zn.fy * h); p.padUp = true; p.canDive = true; } } }
+        if (KART) { kartStep(h); return; }   /* the go-kart drives instead of running (epz-patch:kart) */
         var a = (state === "race" && p.stun <= 0) ? axis() : { x: 0, y: 0 }, mag = Math.sqrt(a.x * a.x + a.y * a.y);
         var tvx = a.x * MAXSP, tvz = -a.y * MAXSP, acc = p.grounded ? (p.gs && p.gs.ice ? 9 : mag > 0.05 ? 58 : 66) : 36;   // good steering in the air; ice has little grip
         if (p.stun > 0) acc = p.grounded ? 14 : 3;
@@ -1150,16 +1219,128 @@
       }
     }
 
+    /* =====================================================================  go-kart (epz-patch:kart, stage 4)
+       A map with kart: true is driven, not run. The kart goes forward by itself; steer left and right, pull back to brake,
+       jump = hop. Hop while turning and keep holding jump to drift: let go after a drift for a speed boost (longer drift, bigger boost).
+       Boost pads speed you up, grass slows you down, an obstacle spins you out. Answer lanes: the right lane gives a boost,
+       a wrong lane spins you out. The student's character sits in the kart. */
+    var KART = !!(map.kart || RU.kart), kart = null, KMAX = o.easy ? 15.5 : 17, judge = { last: -1 };
+    if (KART) { p.r = 0.8; p.kh = Math.PI; p.ks = 0; p.spin = 0; p.drift = 0; p.dch = 0; p.boost = 0; p.hop = false; p.sparkT = 0; $(".grx-jump").textContent = "HOP"; $(".grx-jump").setAttribute("aria-label", "Hop and drift"); }
+    function buildKart() {
+      var top = (o.colors && (o.colors.top || o.colors.shirt)) || "#E5484D", g = new T.Group(), parts = { wheels: [], front: [] };
+      function bx(w, h, d, c, x, y, z, parent) { var m = dynBox(w, h, d, c); scene.remove(m); m.position.set(x, y, z); (parent || g).add(m); return m; }
+      bx(1.5, 0.36, 2.2, top, 0, 0.42, -0.05);                 // body
+      bx(1.1, 0.3, 0.5, top, 0, 0.42, 1.25);                   // nose
+      bx(1.56, 0.1, 2.26, "#13232F", 0, 0.24, -0.05);          // skirt
+      bx(0.5, 0.06, 2.0, "#F2B632", 0, 0.62, -0.05);           // racing stripe
+      bx(1.2, 0.18, 0.2, "#13232F", 0, 0.38, 1.55);            // front bumper
+      bx(0.95, 0.72, 0.18, "#2A2F36", 0, 0.95, -0.62);         // seat back
+      bx(1.7, 0.12, 0.45, "#13232F", 0, 1.12, -1.05);          // spoiler
+      [-0.6, 0.6].forEach(function (x) { bx(0.1, 0.5, 0.12, "#13232F", x, 0.85, -1.05); });
+      bx(0.12, 0.12, 0.55, "#2A2F36", 0, 0.78, 0.5).rotation.x = 0.5;   // steering column
+      var wh = bx(0.62, 0.62, 0.08, "#13232F", 0, 0.98, 0.32); wh.rotation.x = -0.35; parts.wheel = wh;
+      [[-0.88, 0.75], [0.88, 0.75], [-0.88, -0.78], [0.88, -0.78]].forEach(function (q, i) {
+        var hub = new T.Group(); hub.position.set(q[0], 0.3, q[1]); g.add(hub);
+        var t = bx(0.36, 0.6, 0.6, "#1D2228", 0, 0, 0, hub), rim = bx(0.38, 0.24, 0.24, "#D9DDE2", 0, 0, 0, hub);
+        parts.wheels.push(hub); if (i < 2) parts.front.push(hub);
+      });
+      g.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
+      scene.add(g); return { g: g, parts: parts, roll: 0 };
+    }
+    function kartHurt(dx, dz, force) {   // a hit spins the kart out instead of knocking the runner over
+      if (p.inv > 0 || state !== "race") return;
+      p.spin = 1.0; p.inv = 1.8; p.ks *= 0.25; p.drift = 0; p.dch = 0; p.boost = 0; var l = Math.sqrt(dx * dx + dz * dz) || 1; p.vx += dx / l * 4; p.vz += dz / l * 2; p.vy = Math.max(p.vy, 4); p.grounded = false; p.gs = null;
+      R.hits++; av.mood("dizzy", 1.2); sfx.hit(); shake(0.3); burst(p.x, p.y, p.z, 10, ["#FFD93B", "#FFFFFF"], 4, 0.18, 0.6, 5);
+    }
+    // a jump pad throws the kart at a set speed (forward 19, up 13.5: about 15 units), so every jump clears its gap whatever your speed
+    function padLaunch() { var fx = Math.sin(p.kh), fz = Math.cos(p.kh), v = Math.max(19, p.ks); p.ks = v; p.vx = fx * v; p.vz = fz * v; p.vy = 13.5; p.grounded = false; p.gs = null; p.hop = false; p.drift = 0; sfx.pad(); burst(p.x, p.y - PH, p.z, 12, ["#3DDC84", "#FFFFFF"], 3, 0.18, 0.6, 4); }
+    function giveBoost(t, big) { p.boost = Math.max(p.boost, t); p.ks = Math.max(p.ks, KMAX + (big ? 5 : 3)); sfx.pad(); burst(p.x, p.y - 0.4, p.z + 0.8, 8, ["#3DDC84", "#FFFFFF", "#9BF2BF"], 3, 0.16, 0.4, 2, 6); }
+    function judgeLane(g) {
+      g.state = "done"; var idx = p.x < -1.68 ? 0 : p.x > 1.68 ? 2 : 1, ok = idx === g.q.correct;
+      R.answers.push({ q: g.q.prompt, ok: ok, a: g.q.options[idx], r: g.q.options[g.q.correct] }); if (ok) R.correct++; else R.wrong++;
+      if (ok) { giveBoost(1.4, true); sfx.correct(); av.mood("happy", 1.6); banner("ok", "Correct!", g.q.explanation ? esc(g.q.explanation) : "Speed boost!", 2.4); }
+      else { p.inv = 0; kartHurt(0, 0.001, 0); sfx.wrong(); banner("bad", "Not quite!", "The answer is <u>" + esc(g.q.options[g.q.correct]) + "</u>. " + (g.q.explanation ? esc(g.q.explanation) : ""), 3.6); }
+      elQ.hidden = true; splitAt(g);
+    }
+    function kartStep(h) {
+      var racing = state === "race", a = racing && p.spin <= 0 ? axis() : { x: 0, y: 0 }, spaceHeld = keys.Space || jumpHeld;
+      p.spin = Math.max(0, p.spin - h); p.boost = Math.max(0, p.boost - h);
+      // surface: grass off the road, ice, boost pads
+      var off = false; if (kpath && p.grounded) { off = Math.abs(p.x - roadX(-p.z)) > kpath.w / 2 + 0.2; }
+      var ice = p.grounded && p.gs && p.gs.ice;
+      if (p.grounded && racing) for (var bi = 0; bi < boosts.length; bi++) { var bo = boosts[bi]; if (p.x > bo.x0 && p.x < bo.x1 && p.z > bo.z0 && p.z < bo.z1 && Math.abs(p.y - PH - bo.y) < 0.6) { if (p.boost < 0.6) giveBoost(1.1, false); else p.boost = Math.max(p.boost, 1.1); } }
+      // speed: forward by itself, pull back to brake (and to back away from a wall)
+      var top = KMAX * (off ? 0.55 : 1) + (p.boost > 0 ? 6 : 0), brake = a.y < -0.45;
+      var target = !racing || p.spin > 0 ? 0 : brake ? (p.ks > 1 ? 0 : -5) : top;
+      var accel = p.spin > 0 ? 9 : !racing ? 16 : brake ? (p.ks > 0 ? 26 : 9) : p.ks < target ? (p.boost > 0 ? 34 : 12) : off ? 18 : 5;
+      if (!p.grounded) accel *= 0.2;
+      p.ks = toward(p.ks, target, accel * h);
+      // steering (stronger in a drift, in the drift's direction); a little steering even at low speed so you can always get going again
+      var steer = a.x, rate = 2.35 * clamp(Math.abs(p.ks) / 5, 0.35, 1) * (p.ks < -0.5 ? -1 : 1);
+      if (p.drift) rate = 2.7, steer = p.drift * 0.72 + a.x * 0.5;
+      if (p.grounded || p.drift) p.kh -= steer * rate * h;
+      // drift: hop with a turn held, keep jump held; charge builds while you slide; let go for the boost
+      if (jumpQueued) { jumpQueued = false; if (racing && p.grounded && p.spin <= 0) { p.vy = 5.2; p.grounded = false; p.gs = null; p.hop = true; sfx.jump(); } }
+      if (p.drift) {
+        if (p.grounded) p.dch += h;
+        p.sparkT -= h; if (p.sparkT <= 0 && p.grounded) { p.sparkT = 0.06; var bc = -Math.sin(p.kh) * 1.0, bz = -Math.cos(p.kh) * 1.0, col = p.dch > 1.3 ? ["#FF8A3D", "#FFD93B"] : p.dch > 0.6 ? ["#5EB8FF", "#FFFFFF"] : ["#FFFFFF", "#D9DDE2"]; burst(p.x + bc - p.drift * 0.6 * Math.cos(p.kh), p.y - PH + 0.15, p.z + bz, 2, col, 2, 0.12, 0.25, 1.5, 6); }
+        if (!spaceHeld || Math.abs(p.ks) < 6 || p.spin > 0 || !racing) { if (p.dch > 0.6 && racing && p.spin <= 0) giveBoost(p.dch > 1.3 ? 1.2 : 0.7, p.dch > 1.3); p.drift = 0; p.dch = 0; }
+      }
+      // velocity follows the heading; grip decides how fast (ice and drifting slide more)
+      var fx = Math.sin(p.kh), fz = Math.cos(p.kh), grip = !p.grounded ? 0.4 : ice ? 1.4 : p.drift ? 3.2 : 9;
+      p.vx = damp(p.vx, fx * p.ks, grip, h); p.vz = damp(p.vz, fz * p.ks, grip, h);
+      p.vy = Math.max(p.vy - GRAV * h, -32);
+      var preVy = p.vy, wasG = p.wasGround; p.grounded = false; p.gs = null;
+      near(); p.x += p.vx * h; collide(0); p.z += p.vz * h; collide(2); p.y += p.vy * h; collide(1);
+      for (var i = 0; i < dyn.length; i++) { var s = dyn[i]; if (s.on && overlaps(s) && p.gs !== s) { if (s.kind === "mover" && Math.abs(s.dx) + Math.abs(s.dz) < 1e-4 && s.dy > 0 && p.y - PH > s.maxy - 0.5) { p.y = s.maxy + PH; if (p.vy < 0) p.vy = 0; p.grounded = true; p.gs = s; break; } collide(0); collide(2); break; } }
+      // a wall takes the speed it stopped
+      var along = p.vx * fx + p.vz * fz; if (p.ks > 0 && along < p.ks - 3 && p.grounded) { if (p.ks - along > 8) { shake(0.15); sfx.land(); burst(p.x + fx * 0.9, p.y, p.z + fz * 0.9, 5, ["#FFFFFF", "#D9DDE2"], 2, 0.14, 0.3, 2, 6); } p.ks = Math.max(0, along); }
+      // landing: a hop with a turn held (and jump still held) starts a drift
+      if (p.grounded && !wasG) {
+        if (p.hop && spaceHeld && Math.abs(a.x) > 0.3 && p.ks > 8 && racing) { p.drift = a.x > 0 ? 1 : -1; p.dch = 0; }
+        p.hop = false; if (preVy < -7) { av.land(Math.min(1, -preVy / 22)); sfx.land(); burst(p.x, p.y - PH, p.z, 6, ["#FFFFFF", "#E9DFC9"], 2.4, 0.16, 0.4, 1.5, 4); }
+        if (p.gs && p.gs.pad) padLaunch();
+        if (p.gs && p.gs.bounce) { p.vy = clamp(-preVy, 9, 11); p.grounded = false; p.gs = null; }
+      }
+      if (p.grounded && p.gs && p.gs.pad && racing) padLaunch();
+      p.wasGround = p.grounded;
+      if (off && p.grounded && Math.abs(p.ks) > 4 && Math.random() < 0.3) burst(p.x, p.y - PH + 0.1, p.z, 1, ["#7FB069", "#5E8C4A"], 1.5, 0.14, 0.35, 1.5, 6);   // grass flying up
+      // obstacles: a bump pushes you aside, a laser bounces you back, anything else spins you out
+      if (racing) for (var hi = 0; hi < hazards.length; hi++) {
+        if (!hazards[hi](p, kb)) continue;
+        if (kb.back) { if (p.bump <= 0) { p.ks = -5; p.vy = 3; p.bump = 0.5; p.drift = 0; sfx.wrong(); } }
+        else if (kb.soft) { if (p.bump <= 0) { p.vx += (kb.x || 1) * 7; p.ks *= kb.cone ? 0.7 : 0.6; p.bump = 0.3; p.drift = 0; sfx.land(); } }
+        else kartHurt(kb.x, kb.z, kb.f || 12);
+        kb.back = kb.soft = kb.cone = false; kb.f = 0; break;
+      }
+      p.bump = Math.max(0, (p.bump || 0) - h);
+      // answer lanes
+      if (racing) for (var gi = 0; gi < gates.length; gi++) { var gg = gates[gi]; if (gg.lanes && gg.q && gg.state !== "done" && -p.z >= gg.f) judgeLane(gg); }
+      if (p.y < -13 && racing) { respawn(); p.ks = 0; p.kh = Math.PI; p.spin = 0; p.drift = 0; p.boost = 0; p.vx = p.vz = 0; }
+      p.face = p.kh; p.turn = damp(p.turn, clamp(steer * (p.ks > 2 ? 1 : 0), -1, 1), 8, h);
+    }
+    function drawKart(dt) {
+      if (!kart) kart = buildKart();
+      var g = kart.g, spinA = p.spin > 0 ? (1 - p.spin) * Math.PI * 4 : 0;
+      kart.roll = damp(kart.roll, -(p.turn || 0) * 0.07 - p.drift * 0.08, 8, dt);
+      g.position.set(p.x, p.y - PH, p.z); g.rotation.set(0, p.kh + spinA + p.drift * 0.35, kart.roll);
+      var seat = new T.Vector3(0, 0.22, -0.3).applyEuler(g.rotation); av.root.position.set(p.x + seat.x, p.y - PH + seat.y, p.z + seat.z); av.root.rotation.set(0, g.rotation.y, kart.roll);
+      kart.parts.wheels.forEach(function (w) { w.children.forEach(function (c) { c.rotation.x += p.ks * dt / 0.3; }); });
+      kart.parts.front.forEach(function (w) { w.rotation.y = (p.turn || 0) * -0.45; }); kart.parts.wheel.rotation.z = (p.turn || 0) * 0.8;
+      if (p.boost > 0 && Math.random() < 0.6) burst(p.x - Math.sin(p.kh) * 1.3, p.y - PH + 0.5, p.z - Math.cos(p.kh) * 1.3, 1, ["#FFB454", "#FFFFFF", "#3DDC84"], 1.2, 0.14, 0.3, 1, 0);
+    }
+
     /* ---------- camera ---------- */
     var cam = { x: 0, y: 6, z: 12, ly: 1, lx: 0, dist: 10.5, hgt: 5.6, ahead: 8 }, camSnap = true, orbit = 0;
     function updateCamera(dt) {
       var aspectK = clamp((1.3 - view.asp) / 0.9, 0, 1), tDist = 10.2 + aspectK * 4.5, tH = 5.5 + aspectK * 2.2, tAhead = 8;
+      if (KART) { tDist += 2.2; tH += 0.3; tAhead = 13; }   /* a little further back at kart speed */
       if (nearGate && nearGate.state !== "done") { tDist += 1.8; tH += 0.9; tAhead = 11; }
-      var tx = p.x * 0.62, ty = p.y, tz = p.z + tDist;
+      var tx = KART ? p.x - Math.sin(p.kh) * tDist * 0.45 : p.x * 0.62, ty = p.y, tz = p.z + tDist;   /* the kart camera follows fully and swings a little behind the heading */
       if (state === "intro") { /* overview flies in */ }
       var yTarget = ty + tH, k = camSnap ? 1000 : 1;
       cam.dist = damp(cam.dist, tDist, 2 * k, dt); cam.hgt = damp(cam.hgt, tH, 2 * k, dt); cam.ahead = damp(cam.ahead, tAhead, 2 * k, dt);
-      cam.x = damp(cam.x, tx, 4.2 * k, dt); cam.ly = damp(cam.ly, ty, (p.grounded ? 4.5 : 2.2) * k, dt); cam.lx = damp(cam.lx, p.x * 0.8, 5 * k, dt);
+      cam.x = damp(cam.x, tx, 4.2 * k, dt); cam.ly = damp(cam.ly, ty, (p.grounded ? 4.5 : 2.2) * k, dt); cam.lx = damp(cam.lx, KART ? p.x + Math.sin(p.kh) * tAhead * 0.6 : p.x * 0.8, 5 * k, dt);
       cam.z = p.z + cam.dist;
       var py = cam.ly + cam.hgt, lz = p.z - cam.ahead, ly = cam.ly + 1.1;
       if (state === "count" || state === "intro") {
@@ -1235,7 +1416,7 @@
     var last = 0, fpsAcc = 0, fpsN = 0, fpsT = 0, qLock = 0, tick = 0, coinT = 0;
     function frame(now) {
       if (disposed) return; raf = requestAnimationFrame(frame);
-      var raw = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; var dt = Math.min(raw, 1 / 20);
+      var raw = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0.016)); last = now;   /* the first frame can come with a time a little before "last": never step backwards */ var dt = Math.min(raw, 1 / 20);
       // adaptive quality: drop one step if the last 1.5 s averaged under ~42 fps
       if (state === "race" || state === "count") { fpsAcc += raw; fpsN++; fpsT += raw; if (fpsT > 1.6) { var avg = fpsAcc / fpsN; if (avg > 0.024 && Q > 0 && qLock <= 0) { applyQuality(Q - 1); qLock = 3; } qLock -= fpsT; fpsAcc = fpsN = fpsT = 0; } }
       if (state === "quiz" && quizEl) quizEl.tick(raw);
@@ -1247,13 +1428,14 @@
         if (state === "race") for (var c = 0; c < coins.length; c++) { var co = coins[c]; if (!co.got && Math.abs(co.z - p.z) < 1.2 && Math.abs(co.x - p.x) < 1.2 && Math.abs(co.y - (p.y)) < 1.7) { co.got = true; R.coins++; elCoins.textContent = R.coins; sfx.coin(); burst(co.x, co.y, co.z, 6, ["#FFD93B", "#FFFFFF"], 2.5, 0.12, 0.5, 3, 4); } }
         // gates ahead: prepare textures, show the question card
         nearGate = null; for (var g = 0; g < gates.length; g++) { var gg = gates[g], d = gg.f - (-p.z); if (d > -3 && d < 170) prepareGate(gg); if (gg.state !== "done" && d > -1 && (!nearGate || gg.f < nearGate.f)) nearGate = gg; }
-        var showQ = nearGate && (nearGate.f - (-p.z)) < 62 && state === "race"; if (showQ) { if (elQ.dataset.g !== String(nearGate.idx)) { elQ.dataset.g = nearGate.idx; showQuestion(nearGate); } } else if (!elQ.hidden && (!nearGate || state !== "race")) { elQ.hidden = true; elQ.dataset.g = ""; }
+        var showQ = nearGate && (nearGate.f - (-p.z)) < (KART ? 125 : 62) && state === "race";   /* about 7 s of reading time at kart speed */ if (showQ) { if (elQ.dataset.g !== String(nearGate.idx)) { elQ.dataset.g = nearGate.idx; showQuestion(nearGate); } } else if (!elQ.hidden && (!nearGate || state !== "race")) { elQ.hidden = true; elQ.dataset.g = ""; }
         // checkpoints
         for (var k = 0; k < checkpoints.length; k++) if (-p.z >= checkpoints[k].f && k > p.cp) p.cp = k;
         // avatar
         av.root.position.set(p.x, p.y - PH, p.z); av.root.rotation.y = p.face; placeBlob();
         var sp = Math.min(1, Math.sqrt(p.vx * p.vx + p.vz * p.vz) / MAXSP);
-        av.update({ speed: sp, vy: p.vy, ground: p.grounded, pose: state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.down > 0 ? "down" : p.stun > 0 && !p.grounded && p.hitAir ? "tumble" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : p.stb > 0 ? "stumble" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn, down: p.down, stb: p.stb / STUMBLE_T, skid: p.skid, ice: p.ice }, dt);
+        av.update({ speed: sp, vy: p.vy, ground: KART || p.grounded, spin: p.spin > 0, pose: KART ? "kart" : state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.down > 0 ? "down" : p.stun > 0 && !p.grounded && p.hitAir ? "tumble" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : p.stb > 0 ? "stumble" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn, down: p.down, stb: p.stb / STUMBLE_T, skid: p.skid, ice: p.ice }, dt);
+        if (KART) drawKart(dt);   /* the kart, with the character placed on its seat */
         if (p.celebrate > 0 && state === "race") av.root.position.y += 0;
         // coins spin (only the ones near)
         coinT += dt; if (coinMesh) { for (var ci = 0; ci < coins.length; ci++) { var cc = coins[ci]; if (cc.got) { tmpO.scale.setScalar(0); } else if (Math.abs(cc.z - p.z) < 90) { tmpO.position.set(cc.x, cc.y + Math.sin(coinT * 3 + ci) * 0.12, cc.z); tmpO.rotation.set(0, coinT * 3 + ci, 0); tmpO.scale.setScalar(1); } else { tmpO.scale.setScalar(1); tmpO.position.set(cc.x, cc.y, cc.z); tmpO.rotation.set(0, ci, 0); } tmpO.updateMatrix(); coinMesh.setMatrixAt(ci, tmpO.matrix); } coinMesh.instanceMatrix.needsUpdate = true; }
@@ -1291,6 +1473,6 @@
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} sfx.close();
       canvas.remove(); hud.remove();
     }
-    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, bots: bots, sweeps: sweeps, finishers: finishers, standings: standings, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
+    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, roadX: function (f) { return kpath ? roadX(f) : 0; }, checkpoints: checkpoints, solids: solids, dyn: dyn, bots: bots, sweeps: sweeps, finishers: finishers, standings: standings, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
   };
 })();

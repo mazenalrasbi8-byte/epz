@@ -275,7 +275,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
      Game mode row on the Maps tab: Race (the topic maps, as before), Time Attack (the 21 race maps against a ghost of your best run),
      Survival (8 runners on an arena for 90 s) and Elimination (8 runners, 3 rounds). Practice only: nothing goes to the weekly board.
      Saved on this phone, in new keys only: gr-ghost-v1:<map>:<0|1> (your best Time Attack run) and gr-modes-v1 (mode bests). */
-  var GMODES = [["race", "🏁", "Race", "Topic maps with question gates."], ["time", "⏱️", "Time Attack", "Beat the ghost of your best run."], ["surv", "🌀", "Survival", "Stay on the arena for 90 seconds."], ["elim", "👑", "Elimination", "8 runners, 3 rounds, 1 winner."]];
+  var GMODES = [["race", "🏁", "Race", "Topic maps with question gates."], ["time", "⏱️", "Time Attack", "Beat the ghost of your best run."], ["surv", "🌀", "Survival", "Stay on the arena for 90 seconds."], ["elim", "👑", "Elimination", "8 runners, 3 rounds, 1 winner."], ["kart", "🏎️", "Kart", "Drive a go-kart. Pick the right answer lane."]];
   var ARENAS = [["spin", "🌀", "Spin Cycle", "A bar sweeps round the middle and gets faster. Later a second bar joins and the outer floor drops.", "#FF7A59"], ["yard", "🏭", "Crusher Yard", "Crushers slam in patterns. Watch for the red shadow. A hit throws you toward the edge.", "#F2B632"]];
   var BOT_NAMES = ["Sara", "Omar", "Lina", "Yusuf", "Maya", "Adam", "Noor", "Zaid", "Huda", "Sami", "Rana", "Faris", "Dana", "Khalid", "Reem", "Tariq"];
   var BOT_TAGS = ["#E5484D", "#2F6FDE", "#0B7A63", "#6C4CE0", "#E8590C", "#C2185B", "#13232F", "#B07A00"];
@@ -316,6 +316,12 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
         return '<button type="button" class="gr-mapc" data-sv="' + a[0] + '" style="--mc:' + a[4] + '"><span class="mi" aria-hidden="true">' + a[1] + '</span><span class="tx"><small>Arena</small><b>' + esc(a[2]) + '</b><span class="tp">' + esc(a[3]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (s ? '<span class="gr-tag ok">' + (s.won ? "✓ Survived" : "Best " + Math.round(s.ms / 1000) + " s") + '</span>' : '<span class="gr-tag">New</span>') + '</span></span>' + play + '</button>';
       }).join("") + "</div></div>";
     }
+    if (gm === "kart") {
+      return head + '<div class="gr-sec"><h2>Kart</h2><p class="gr-sub">Your character drives a go-kart. It goes forward by itself: steer left and right, pull back to brake, press <b>Hop</b> (Space) to jump. Hop into a turn and keep holding to <b>drift</b>, then let go for a speed boost. At each question the road splits into three answer lanes: the right lane gives a boost, a wrong lane spins you out.</p><div class="gr-maps">' + KTRACKS.map(function (a) {
+        var s = (ms.kart || {})[a[0] + (easy ? ":1" : ":0")];
+        return '<button type="button" class="gr-mapc" data-kt="' + a[0] + '" style="--mc:' + a[4] + '"><span class="mi" aria-hidden="true">' + a[1] + '</span><span class="tx"><small>Kart track</small><b>' + esc(a[2]) + '</b><span class="tp">' + esc(a[3]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (s && s.ms ? '<span class="gr-tag ok">Best ' + esc(n.fmtTime(s.ms).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span>' + play + '</button>';
+      }).join("") + "</div></div>";
+    }
     var e = ms.elim || {};
     return head + '<div class="gr-sec"><h2>Elimination</h2><p class="gr-sub">8 runners, 3 rounds. Before each round you answer one question: a right answer gives you a head start in a race, or a shield in the arena.</p>' +
       '<ol class="gr-steps"><li><b>Round 1 · Race</b><span>The first 5 to finish go through.</span></li><li><b>Round 2 · Survival arena</b><span>The last 3 standing go through.</span></li><li><b>Round 3 · Final race</b><span>The winner takes the crown.</span></li></ol>' +
@@ -326,6 +332,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     app.querySelectorAll("[data-gm]").forEach(function (b) { b.addEventListener("click", function () { setPref("gm", b.dataset.gm); draw(); }); });
     app.querySelectorAll("[data-ta]").forEach(function (b) { b.addEventListener("click", function () { startTimeAttack(b.dataset.ta, !!pref().easy); }); });
     app.querySelectorAll("[data-sv]").forEach(function (b) { b.addEventListener("click", function () { startSurvival(b.dataset.sv, !!pref().easy); }); });
+    app.querySelectorAll("[data-kt]").forEach(function (b) { b.addEventListener("click", function () { startKart(b.dataset.kt, !!pref().easy); }); });
     var el = app.querySelector("#gr-elim"); el && el.addEventListener("click", function () { startElim(!!pref().easy); });
   }
   // results card shared by the modes
@@ -347,6 +354,23 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
   function leave() { tab = "maps"; exitStage(); }
   function relaunch(fn) { disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing"); fn(); }
+  // ---- epz-patch:kart (stage 4): kart tracks, driven in the go-kart; personal bests in gr-modes-v1.kart["<track>:<0|1>"]
+  var KTRACKS = [["k1", "🏎️", "Sunny Circuit", "S-bends, a cone slalom, a jump over the river, sweepers, ice and sliding walls.", "#F2B632"], ["k2", "🏜️", "Canyon Rally", "A narrower canyon road, two jumps, boulders, bumpers, a wrecking ball and crushers.", "#E76F51"]];
+  function startKart(id, easy) {
+    var opt = { map: id, topic: null, easy: easy, match: "kart" };
+    opt.onDone = function (res, map) {
+      var n = net(), k = id + (easy ? ":1" : ":0"), prev = ((mstats().kart || {})[k] || {}).ms, isNew = !prev || res.timeMs < prev;
+      setMstat(function (s) { s.kart = s.kart || {}; var o = s.kart[k] || { ms: 0, played: 0 }; o.played++; if (isNew) o.ms = res.timeMs; s.kart[k] = o; });
+      logDone(res, 0, "done", { match: "kart" });
+      modeResults(map.name, n.fmtTime(res.timeMs), isNew ? "NEW BEST!" : "",
+        [[res.total ? Math.round(100 * res.correct / res.total) + "%" : "–", "English accuracy"], [res.correct + "/" + res.total, "Right lanes"], [prev ? n.fmtTime(prev) : "–", "Best before"], [res.coins + "/" + res.coinsTotal, "Coins"]],
+        '<div class="grx-rank">Kart race' + (easy ? " · Easy parkour" : "") + '</div>',
+        [["Race again", function () { relaunch(function () { startKart(id, easy); }); }], ["Choose another track", leave]]);
+      if (res.total && res.correct === res.total) try { H().confetti(50); } catch (e) {}
+    };
+    opt.restart = function () { startKart(id, easy); };
+    ui.startRace(opt);
+  }
   function startTimeAttack(id, easy) {
     var g = ghostOf(id, easy);
     var opt = { map: id, topic: TOPIC[id] || null, easy: easy, match: "time", rules: { record: true, ghost: g ? { step: g.step || 0.1, frames: g.frames } : null, splits: g ? g.splits : null } };
@@ -461,7 +485,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : /^k[0-9]$/.test(id) ? js("maps-kart.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* ---------- shared states ---------- */
