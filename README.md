@@ -7,6 +7,7 @@ English Practice Zone — a static site (`index.html`) with Supabase for the sha
 A 3D parkour race with English question doors. One map ("Sunrise Fort Run").
 
 - Code: `gaterush/*.js`, loaded only when a student opens the Gate Rush tab (Three.js from the CDN, no model files).
+- Questions (`gaterush/questions.js`): Grammar and Vocabulary only, at the level the student chose on the Practice page (Easy, Medium or Hard). Each 6-gate race asks 3 grammar and 3 vocabulary questions, read from that level's grammar and vocabulary Parts (`easy/`, `medium/`, `hard/` data) and the Word of the Day words of the same level. Topic maps ask 2 of the 3 grammar questions on their topic when the level teaches it. Book mode asks the chosen Book 9A lesson's grammar and vocabulary questions. There is no separate Gate Rush question bank (the old `q-g9-w1.json` and `q-g9-w2.json` files are no longer used).
 - Shared weekly leaderboard, prizes and champions: run `gate-rush.sql` **once** in the Supabase SQL editor
   (change the teacher key in it first). Without it the game still works and keeps results on the phone.
 - The card duel is unchanged and reachable from the Gate Rush screen (`#duel`).

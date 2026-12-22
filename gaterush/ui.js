@@ -247,24 +247,33 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
       /article/.test(t) ? "t12" : /compar|superlative/.test(t) ? "t16" : /preposition/.test(t) ? "t13" : /-ing|gerund|infinitive|advice|suggest/.test(t) ? "t20" :
       /passive/.test(t) ? "t18" : /reported/.test(t) ? "t19" : /modal|should|must/.test(t) ? "t17" : /pronoun/.test(t) ? "t14" : /adverb/.test(t) ? "t15" : MAPS[i % 10][0];
   }
+  // epz-patch:grvq — the line under a map's name: its grammar focus at the student's level (when that level teaches it) + vocabulary
+  var engWait = {};
+  function topicLine(m) {
+    var f = null; try { f = GR.qs.focusName(TOPIC[m[0]]); } catch (e) {}
+    var lv = GR.qs.level(); if (f === null && !engWait[lv]) engWait[lv] = GR.qs.engine().then(function () { var h = H(); h.app.dataset.tab === "gaterush" && tab === "maps" && !racing && draw(); }).catch(function () {});
+    return (f || "Grammar") + " + Vocabulary";
+  }
+  // Book mode keeps only the grammar and vocabulary questions of a lesson
+  var gvOnly = function (q) { return !q.sk || q.sk === "grammar" || q.sk === "vocabulary"; };
   function mapsHtml() {
     var h = H(), p = pref(), mode = p.mode || "topic", easy = !!p.easy, best = pbs(), n = net();
     var opt = function (attr, val, on, ic, t, d) { return '<button type="button" class="gr-opt' + (on ? " on" : "") + '" ' + attr + '="' + val + '" aria-pressed="' + on + '"><b>' + ic + esc(t) + "</b><span>" + esc(d) + "</span></button>"; };
     var head = '<div class="gr-sec" style="margin-top:6px"><h2>How do you want to play?</h2><p class="gr-sub">Practice maps do not count for the weekly leaderboard. Your best time on each map is saved on this phone.</p>' +
       '<h3 class="gr-unit" style="margin-top:4px">Learning mode</h3><div class="gr-opts" role="group" aria-label="Learning mode">' +
-      opt("data-mode", "topic", mode === "topic", "", "Topic maps", "Pick an English topic, like Present Simple.") + opt("data-mode", "book", mode === "book", "", "Book mode", "Pick your grade, unit and lesson.") + '</div>' +
+      opt("data-mode", "topic", mode === "topic", "", "Topic maps", "Grammar and vocabulary at your level.") + opt("data-mode", "book", mode === "book", "", "Book mode", "Pick your grade, unit and lesson.") + '</div>' +
       '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' +
       opt("data-easy", "0", !easy, "", "Normal", "The standard course.") + opt("data-easy", "1", easy, "", "Easy", "Bigger platforms, slower obstacles, shorter gaps.") + '</div></div>';
     var diff = easy ? "Easy" : "Normal";
     var world = p.world === 2 ? 2 : 1;
-    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><div class="gr-opts" role="group" aria-label="World">' + WORLDS.map(function (w) { return opt("data-world", w[0], world === w[0], "", w[1], w[2]); }).join("") + '</div><p class="gr-sub" style="margin-top:10px">Choose a map to start.</p><div class="gr-maps">' + MAPS.filter(function (m) { return worldOf(m[0]) === world; }).map(function (m) {
+    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><div class="gr-opts" role="group" aria-label="World">' + WORLDS.map(function (w) { return opt("data-world", w[0], world === w[0], "", w[1], w[2]); }).join("") + '</div><p class="gr-sub" style="margin-top:10px">Choose a map to start. Every race asks grammar and vocabulary questions at your <b>' + esc(GR.qs.levelName()) + '</b> level (change it on the Practice page).</p><div class="gr-maps">' + MAPS.filter(function (m) { return worldOf(m[0]) === world; }).map(function (m) {
       var b = best[m[0]];
-      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>Map ' + (+m[0].slice(1)) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(m[2]) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
+      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>Map ' + (+m[0].slice(1)) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(topicLine(m)) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
     }).join("") + "</div></div>";
     var units = n.bookUnits(), g = String(h.me().grade || "9");
     if (!units.length || g !== "9") return head + '<div class="gr-sec"><h2>Book mode</h2>' + stateHtml("book", "Book 9A only for now", "Book mode uses the Grade 9 textbook. More books are coming. For now, choose Topic maps.", false) + '</div>';
     return head + '<div class="gr-sec"><h2>Book 9A</h2><p class="gr-sub">Pick the lesson you are studying. The race asks that lesson\'s questions.</p>' + units.map(function (u) {
-      var ls = u.lessons.map(function (l, i) { return [l, i]; }).filter(function (x) { var l = x[0]; return l.kind !== "reading" && l.kind !== "writing" && (l.qs || []).filter(function (q) { return q.type === "mcq" && q.options && q.options.length >= 3; }).length >= 3; });
+      var ls = u.lessons.map(function (l, i) { return [l, i]; }).filter(function (x) { var l = x[0]; return l.kind !== "reading" && l.kind !== "writing" && (l.qs || []).filter(function (q) { return q.type === "mcq" && q.options && q.options.length >= 3 && gvOnly(q); }).length >= 3; });
       return ls.length ? '<h3 class="gr-unit">' + esc(u.label + " · " + u.name) + '</h3>' + ls.map(function (x) { var mid = lessonMap(x[0], x[1]), m = MAPS.find(function (y) { return y[0] === mid; }); return '<button type="button" class="gr-les" data-u="' + u.id + '" data-l="' + x[0].id + '" data-map="' + mid + '"><span class="em" aria-hidden="true">' + m[1] + '</span><span class="tx"><b>' + esc(x[0].title) + '</b><small>' + esc(m[3]) + ' · ' + diff + '</small></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>'; }).join("") : "";
     }).join("") + "</div>";
   }
@@ -351,7 +360,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   }
 
   /* =====================================================================  race launcher + results */
-  var stage = null, game = null, racing = false;
+  var stage = null, game = null, racing = false, raceQs = [];
   ui.startRace = async function (opt) {
     opt = opt || {}; if (racing) return; racing = true; var h = H(), n = net(), map = GR.maps.fort, practice = !!opt.map;
     stage = document.createElement("div"); stage.className = "grx-stage"; document.body.appendChild(stage); document.body.classList.add("grx-playing");
@@ -360,11 +369,13 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     try { T = await h.loadThree(); } catch (e) { exitStage(); h.toast("Could not load the 3D engine. Check your connection.", "error", 4500); return; }
     if (practice) { try { await loadMapFiles(opt.map); map = GR.maps[opt.map]; } catch (e) { exitStage(); h.toast("Could not load this map. Check your connection.", "error", 4500); return; } }
     var qs = [];
-    try { qs = !practice ? n.pick(map.gates) : opt.book ? n.pickLesson(opt.book.u, opt.book.l, map.gates) : await n.pickTopic(opt.topic, map.gates); } catch (e) { qs = []; }
+    // epz-patch:grvq — Grammar and Vocabulary only, at the student's level (gaterush/questions.js); Book mode keeps the chosen lesson's grammar and vocabulary
+    try { qs = practice && opt.book ? n.pickLesson(opt.book.u, opt.book.l, map.gates) : await GR.qs.pick(map.gates, practice ? opt.topic : null); } catch (e) { qs = []; }
     if (!stage) { racing = false; return; }
     if (qs.length < map.gates) { exitStage(); h.toast("Not enough questions for this map yet.", "error", 4500); return; }
+    raceQs = qs;
     var runPromise = practice ? null : n.startRun();
-    log("begin", { mode: "gaterush", skill: "grammar", topic: practice ? (opt.book ? "Book " + opt.book.u + " · " + opt.book.l : (map.name || opt.map)) : "Weekly race", level: practice ? "practice" : "race", extra: { map: practice ? opt.map : "fort", easy: opt.easy ? 1 : 0 } });
+    log("begin", { mode: "gaterush", skill: "mix", topic: practice ? (opt.book ? "Book " + opt.book.u + " · " + opt.book.l : (map.name || opt.map)) : "Weekly race", level: practice ? "practice" : "race", extra: { map: practice ? opt.map : "fort", easy: opt.easy ? 1 : 0, lv: opt.book ? "book" : GR.qs.level() } });
     stage.innerHTML = "";
     try {
       var cfg = h.avatarCfg();
@@ -379,7 +390,8 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function log(a, b, c) { try { window.epzLog && window.epzLog(a, b, c); } catch (e) {} }
   function logQuit() { try { var R = game && game.debug && game.debug.R; log("end", "quit", R ? { correct: R.correct, wrong: R.wrong, extra: { coins: R.coins, hits: R.hits, stage: R.correct + R.wrong } } : null); } catch (e) {} }
   function logDone(res, score) {
-    (res.answers || []).forEach(function (a) { log("answer", a.ok, a.q, a.a, a.r, "grammar"); });
+    var skillOf = function (p) { var q = raceQs.filter(function (x) { return x.prompt === p; })[0]; return q && q.skill || "grammar"; };
+    (res.answers || []).forEach(function (a) { log("answer", a.ok, a.q, a.a, a.r, skillOf(a.q)); });
     log("end", "done", { correct: res.correct, wrong: res.wrong, score: score, extra: { coins: res.coins, coinsTotal: res.coinsTotal, hits: res.hits, falls: res.falls, time_ms: res.timeMs, total: res.total, stage: res.total, finish: 1 } });
   }
   function disposeGame() { try { game && game.dispose(); } catch (e) {} game = null; }
