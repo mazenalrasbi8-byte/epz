@@ -907,13 +907,33 @@
           var u = clamp(st.rec || 0, 0, 1), down = smooth(u / 0.55);
           flat = true; tl = 1.48 * down; ty = 0.6 - 0.3 * down; tk = 24;
           la = ra = u > 0.55 ? -2.6 : -0.35 - 1.2 * down; az = u > 0.55 ? 0.2 : 0.45; ll = rl = 0.15 * down; hx = -0.45 * down;
+        } else if (st.pose === "tumble") {
+          // hit by an obstacle: thrown through the air head over heels, arms and legs flailing
+          flat = true; tl = 0.7 + Math.sin(A.t * 9) * 0.55; ty = 0.7; tk = 18;
+          la = -2.4 + Math.sin(A.t * 20) * 1.1; ra = -2.4 - Math.sin(A.t * 20 + 1) * 1.1; az = 1.0; ll = Math.sin(A.t * 17) * 0.8; rl = -ll; hx = -0.3; hz = Math.sin(A.t * 13) * 0.3;
+        } else if (st.pose === "down") {
+          // landed flat after a hit: lie dazed with legs kicking, then push up and stand (the last 0.3 s)
+          var gu = clamp((st.down || 0) / 0.3, 0, 1), lie = smooth(gu);
+          flat = true; tl = 1.48 * lie; ty = 0.6 - 0.32 * lie; tk = 20;
+          la = ra = gu < 1 ? -0.35 - 1.2 * lie : -2.0 + Math.sin(A.t * 6) * 0.3; az = gu < 1 ? 0.45 : 1.1;
+          ll = (0.15 + Math.max(0, Math.sin(A.t * 12)) * 0.35) * lie; rl = (0.15 + Math.max(0, -Math.sin(A.t * 12)) * 0.35) * lie; hx = -0.45 * lie;
+        } else if (st.pose === "stumble") {
+          // a heavy landing: lurch forward, arms thrown out, two quick catch-up steps
+          var se = smooth(st.stb || 0); tl = 0.38 * se; ty = 0.6; tk = 22; flat = true;
+          la = -1.3 * se + sw * 0.4; ra = -1.1 * se - sw * 0.4; az = 0.3 + 0.6 * se; ll = sw + 0.5 * se; rl = -sw - 0.2 * se; hx = -0.25 * se;
         } else if (!st.ground) {
           var up = st.vy > 0;
           la = ra = up ? -2.6 : -2.3 + Math.sin(A.t * 22) * 0.35; az = up ? 0.45 : 0.9;
           if (!up) { ra = -2.3 - Math.sin(A.t * 22) * 0.35; }
           ll = up ? 0.5 : -0.2; rl = up ? -0.9 : 0.5; bx = up ? 0.18 : -0.05;
-        } else { la = -sw * 0.9; ra = sw * 0.9; if (A.run < 0.05) { la = Math.sin(A.t * 1.8) * 0.04; ra = -la; } }
-        if (st.pose !== "stun") stars.visible = false;
+        } else {
+          la = -sw * 0.9; ra = sw * 0.9; if (A.run < 0.05) { la = Math.sin(A.t * 1.8) * 0.04; ra = -la; }
+          // ice: arms out for balance with a small wobble; a hard turn: lean back, heels dug in, arms out
+          A.ice = damp(A.ice || 0, st.ice ? 1 : 0, 6, dt); A.skid = damp(A.skid || 0, st.skid || 0, 16, dt);
+          if (A.ice > 0.02) { az += 0.9 * A.ice; la -= 0.5 * A.ice; ra -= 0.5 * A.ice; hz += Math.sin(A.t * 5.3) * 0.12 * A.ice; }
+          if (A.skid > 0.02) { bx -= 0.45 * A.skid; az += 0.8 * A.skid; la = la * (1 - A.skid) - 1.4 * A.skid; ra = ra * (1 - A.skid) - 1.2 * A.skid; ll = ll * (1 - A.skid) - 0.55 * A.skid; rl = rl * (1 - A.skid) - 0.35 * A.skid; }
+        }
+        if (st.pose !== "stun" && st.pose !== "tumble" && st.pose !== "down") stars.visible = false; else stars.visible = true;
         legL.rotation.x = damp(legL.rotation.x, ll, 30, dt); legR.rotation.x = damp(legR.rotation.x, rl, 30, dt);
         legL.rotation.z = damp(legL.rotation.z, lzl, 18, dt); legR.rotation.z = damp(legR.rotation.z, lzr, 18, dt);
         tilt.rotation.y = dancing ? ty2 : damp(tilt.rotation.y, 0, 12, dt);
@@ -922,7 +942,7 @@
         A.lean = damp(A.lean, st.ground ? A.run * 0.22 : 0.1 + (st.vy < 0 ? 0.1 : 0), 10, dt);
         body.rotation.x = damp(body.rotation.x, flat || dancing ? bx : A.lean + bx, 14, dt);
         A.tilt = damp(A.tilt, tl, tk, dt); A.tiltY = damp(A.tiltY, ty, tk, dt); tilt.rotation.x = A.tilt; tilt.position.y = A.tiltY;
-        A.roll = damp(A.roll, -(st.turn || 0) * 0.22, 8, dt); body.rotation.z = A.roll + (st.pose === "stun" ? Math.sin(A.t * 7) * 0.12 : st.pose === "stagger" ? Math.sin(A.t * 11) * 0.15 * smooth((st.stg || 0) / 0.7) : 0);
+        A.roll = damp(A.roll, -(st.turn || 0) * 0.22 + (A.ice || 0) * Math.sin(A.t * 4.1) * 0.08, 8, dt); body.rotation.z = A.roll + (st.pose === "stun" ? Math.sin(A.t * 7) * 0.12 : st.pose === "stagger" ? Math.sin(A.t * 11) * 0.15 * smooth((st.stg || 0) / 0.7) : 0);
         head.rotation.z = damp(head.rotation.z, hz, 16, dt); head.rotation.x = damp(head.rotation.x, hx, 12, dt);
         // landing squash and stretch
         A.sq = damp(A.sq, 0, 9, dt);

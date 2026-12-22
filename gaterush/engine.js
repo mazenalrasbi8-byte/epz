@@ -10,6 +10,9 @@
   var DIVE_SP = 13.5, DIVE_VY = 5.2, DIVE_REC = 0.35;
   // wrong door: about 2 units of backward stagger, control back after 0.35 s
   var KNOCK_V = 7, STG_T = 0.5;
+  // movement feel (stage 1): leaving a moving platform keeps some of its motion (capped, fades in the air);
+  // a big drop costs a short stumble; a hit sends you tumbling and you land flat, then get up (same control loss as before)
+  var CARRY_MAX = 6, CARRY_DECAY = 2.2, HARD_LAND = 21, STUMBLE_T = 0.24, STUMBLE_K = 0.6;
   var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   var damp = function (a, b, k, dt) { return a + (b - a) * (1 - Math.exp(-k * dt)); };
   var toward = function (a, b, d) { return a < b ? Math.min(a + d, b) : Math.max(a - d, b); };
@@ -474,7 +477,7 @@
       if (best < -50) { blob.visible = false; return; }
       var hgt = feet - best, k = Math.max(0.45, 1 - hgt * 0.12); blob.visible = true; blob.position.set(p.x, best + 0.03, p.z); blob.scale.setScalar(k); blob.material.opacity = Math.max(0.35, 1 - hgt * 0.1);
     }
-    var p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, gs: null, face: Math.PI, stun: 0, inv: 0, coyote: 0, jbuf: 0, jholding: false, wasGround: false, turn: 0, cp: -1, celebrate: 0, doorCd: 0, dive: false, canDive: false, rec: 0, stg: 0, kick: null };
+    var p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, grounded: false, gs: null, face: Math.PI, stun: 0, inv: 0, coyote: 0, jbuf: 0, jholding: false, wasGround: false, turn: 0, cp: -1, celebrate: 0, doorCd: 0, dive: false, canDive: false, rec: 0, stg: 0, kick: null, cvx: 0, cvz: 0, pvx: 0, pvz: 0, stb: 0, hitAir: false, down: 0, skid: 0, ice: false };
     S = p;
     var R = { correct: 0, wrong: 0, coins: 0, hits: 0, falls: 0, penaltyMs: 0, rawMs: 0, answers: [] };
     var state = "load", stateT = 0, hudAcc = 0, fade = 0, fadeDir = 0, nearGate = null;
@@ -539,7 +542,7 @@
     function addPenalty(ms) { R.penaltyMs += ms; elPen.hidden = false; elPen.textContent = "+" + (R.penaltyMs / 1000).toFixed(0) + "s"; elPen.classList.remove("pop"); void elPen.offsetWidth; elPen.classList.add("pop"); }
     function hurt(dirx, dirz, force) {
       if (p.inv > 0 || state !== "race") return;
-      var l = Math.sqrt(dirx * dirx + dirz * dirz) || 1; p.vx = dirx / l * force; p.vz = dirz / l * force; p.vy = 8.5; p.grounded = false; p.gs = null; p.dive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.95; p.inv = 1.7; R.hits++;
+      var l = Math.sqrt(dirx * dirx + dirz * dirz) || 1; p.vx = dirx / l * force; p.vz = dirz / l * force; p.vy = 8.5; p.grounded = false; p.gs = null; p.dive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.95; p.inv = 1.7; R.hits++; p.hitAir = true; p.down = 0; p.stb = 0; p.cvx = p.cvz = 0; shake(0.35);
       av.mood("dizzy", 1.2); sfx.hit(); burst(p.x, p.y, p.z, 10, ["#FFD93B", "#FFFFFF"], 4, 0.18, 0.6, 6);
     }
     function onDoor(s) {
@@ -599,7 +602,9 @@
       p.inv = Math.max(0, p.inv - h); p.stun = Math.max(0, p.stun - h); p.doorCd = Math.max(0, p.doorCd - h); p.celebrate = Math.max(0, p.celebrate - h);
       if (state === "race" || state === "finish" || state === "count") {
         // ride the platform we stand on
+        p.pvx = p.pvz = 0;
         if (p.gs && p.gs.on && p.grounded) { p.x += p.gs.dx; p.y += p.gs.dy; p.z += p.gs.dz;
+          if (p.gs.kind === "mover" && h > 0) { p.pvx = clamp(p.gs.dx / h, -CARRY_MAX, CARRY_MAX); p.pvz = clamp(p.gs.dz / h, -CARRY_MAX, CARRY_MAX); }   // remembered in case we leave it
           if (p.gs.belt) { p.x += p.gs.belt[0] * h; p.z += p.gs.belt[1] * h; }
           if (p.gs.spin) { var sa = p.gs.spin.w * h, rx = p.x - p.gs.spin.cx, rz = p.z - p.gs.spin.cz; p.x = p.gs.spin.cx + rx * Math.cos(sa) - rz * Math.sin(sa); p.z = p.gs.spin.cz + rx * Math.sin(sa) + rz * Math.cos(sa); }
         }
@@ -607,8 +612,13 @@
         var a = (state === "race" && p.stun <= 0) ? axis() : { x: 0, y: 0 }, mag = Math.sqrt(a.x * a.x + a.y * a.y);
         var tvx = a.x * MAXSP, tvz = -a.y * MAXSP, acc = p.grounded ? (p.gs && p.gs.ice ? 9 : mag > 0.05 ? 58 : 66) : 36;   // good steering in the air; ice has little grip
         if (p.stun > 0) acc = p.grounded ? 14 : 3;
+        if (p.stb > 0 && p.grounded) { tvx *= STUMBLE_K; tvz *= STUMBLE_K; }   // short stumble after a big drop
+        // a sharp turn at speed on the ground shows a skid (looks only: steering is unchanged)
+        var spd = Math.sqrt(p.vx * p.vx + p.vz * p.vz), tl2 = Math.sqrt(tvx * tvx + tvz * tvz);
+        p.skid = (p.grounded && p.stun <= 0 && spd > 6 && tl2 > 3 && (p.vx * tvx + p.vz * tvz) / (spd * tl2) < -0.25) ? Math.min(1, (p.skid || 0) + h * 8) : Math.max(0, (p.skid || 0) - h * 5);
+        p.ice = !!(p.grounded && p.gs && p.gs.ice);
         if (state === "finish") { tvx = tvz = 0; acc = 45; p.face += angDiff(p.face, 0) * Math.min(1, 5 * h); }
-        p.rec = Math.max(0, p.rec - h); p.stg = Math.max(0, p.stg - h);
+        p.rec = Math.max(0, p.rec - h); p.stg = Math.max(0, p.stg - h); p.stb = Math.max(0, p.stb - h); p.down = Math.max(0, p.down - h);
         if (p.dive && !p.grounded) { tvx = p.ddx * DIVE_SP * 0.82 + a.x * 2.5; tvz = p.ddz * DIVE_SP * 0.82 - a.y * 2.5; acc = 5; }   // momentum carries the dive; only a light nudge
         else if (p.rec > 0 && p.grounded && p.stun <= 0) { tvx = tvz = 0; acc = 17; }   // belly slide, then get up
         p.vx = toward(p.vx, tvx, acc * h); p.vz = toward(p.vz, tvz, acc * h);
@@ -629,10 +639,12 @@
         if (!spaceHeld && !p.dive && !p.padUp && p.vy > 3.5 && !p.grounded) p.vy -= 50 * h;   // let go early = shorter hop
         p.vy = Math.max(p.vy - GRAV * h, -32);
         // move axis by axis
-        var preVy = p.vy; p.grounded = false; p.gs = null;
+        var preVy = p.vy, wasOnMover = !!(p.pvx || p.pvz);   // set by the ride step only while standing on a moving platform (a jump this step still counts) p.grounded = false; p.gs = null;
         near();
-        p.x += p.vx * h; collide(0);
-        p.z += p.vz * h; collide(2);
+        // carried motion from a platform we left: added to the move, fades in the air
+        var cf = Math.exp(-CARRY_DECAY * h); p.cvx *= cf; p.cvz *= cf; if (Math.abs(p.cvx) < 0.05) p.cvx = 0; if (Math.abs(p.cvz) < 0.05) p.cvz = 0;
+        p.x += (p.vx + p.cvx) * h; collide(0);
+        p.z += (p.vz + p.cvz) * h; collide(2);
         p.y += p.vy * h; collide(1);
         // anything that moved into us
         for (var i = 0; i < dyn.length; i++) { var s = dyn[i]; if (s.on && overlaps(s) && (p.gs !== s)) {
@@ -640,6 +652,12 @@
           if (s.kind === "mover" && Math.abs(s.dx) + Math.abs(s.dz) < 1e-4 && s.dy > 0 && p.y - PH > s.maxy - 0.5) { p.y = s.maxy + PH; if (p.vy < 0) p.vy = 0; p.grounded = true; p.gs = s; break; }
           collide(0); collide(2); break; } }
         if (p.kick) { p.vx = p.kick[0]; p.vz = p.kick[1]; p.kick = null; }   // door knockback, set after the push-out
+        if (p.grounded) { p.cvx = p.cvz = 0; } else if (wasOnMover && !p.cvx && !p.cvz) { p.cvx = p.pvx; p.cvz = p.pvz; }
+        if (p.grounded && !p.wasGround) {
+          if (p.hitAir && p.stun > 0) { p.down = Math.max(0.2, p.stun); burst(p.x, p.y - PH, p.z, 8, ["#FFFFFF", "#E9DFC9"], 2.8, 0.17, 0.5, 1.5, 4); sfx.land(); shake(0.18); }   // knocked flat; up again when the stun ends
+          else if (preVy < -HARD_LAND && !p.dive && !(p.gs && p.gs.pad) && state === "race") { p.stb = STUMBLE_T; shake(0.12); }
+          p.hitAir = false;
+        }
         if (p.grounded) { p.canDive = true; if (p.dive) { p.dive = false; p.rec = DIVE_REC; av.land(0.55); sfx.land(); burst(p.x, p.y - PH, p.z, 7, ["#FFFFFF", "#E9DFC9"], 2.4, 0.16, 0.45, 1.5, 4); } }
         if (p.grounded && !p.wasGround) { if (p.gs && p.gs.pad) p.rec = 0; if (preVy < -5) { av.land(Math.min(1, -preVy / 20)); sfx.land(); burst(p.x, p.y - PH, p.z, 5, ["#FFFFFF", "#E9DFC9"], 2, 0.16, 0.4, 1.5, 4); } if (p.gs && p.gs.pad) { p.vy = 20; p.grounded = false; p.gs = null; sfx.pad(); burst(p.x, p.y - PH, p.z, 12, ["#3DDC84", "#FFFFFF"], 3, 0.18, 0.6, 4); } }
         // pads on the topic maps also launch you when you run onto them (Sunrise Fort's pad still needs a landing, as before)
@@ -657,7 +675,7 @@
     function respawn() {
       var cp = checkpoints[Math.max(0, p.cp)] || { x: startPos.x, y: startPos.y, z: startPos.z };
       sfx.fall(); R.falls++; addPenalty(2000); banner("bad", "Splash!", "Back to the last checkpoint. +2s", 1.8);
-      p.x = cp.x || 0; p.y = cp.y + PH + 0.3; p.z = cp.z; p.vx = p.vy = p.vz = 0; p.dive = false; p.canDive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.4; p.inv = 1.5; p.gs = null; p.grounded = false; camSnap = true; fade = 1; fadeDir = -1; av.mood("wow", 0.8);
+      p.x = cp.x || 0; p.y = cp.y + PH + 0.3; p.z = cp.z; p.vx = p.vy = p.vz = 0; p.dive = false; p.canDive = false; p.rec = 0; p.stg = 0; p.kick = null; p.stun = 0.4; p.inv = 1.5; p.gs = null; p.grounded = false; p.cvx = p.cvz = p.pvx = p.pvz = 0; p.stb = 0; p.hitAir = false; p.down = 0; p.skid = 0; camSnap = true; fade = 1; fadeDir = -1; av.mood("wow", 0.8);
     }
 
     /* ---------- camera ---------- */
@@ -680,8 +698,11 @@
         orbit += dt * 0.55; var rr = 7, ang = orbit; var ox = p.x + Math.sin(ang) * rr * 0.55 - 0, oz = p.z + 3 + Math.cos(ang) * rr * 0.9;
         var bl = smooth(stateT / 1.4); camera.position.set(cam.x + (ox - cam.x) * bl, py - 1.4 * bl + 0.2, cam.z + (oz - cam.z) * bl); camera.lookAt(p.x, p.y + 0.4, p.z); return;
       }
-      camera.position.set(cam.x, py, cam.z); camera.lookAt(cam.lx, ly, lz); camSnap = false;
+      shakeT = Math.max(0, shakeT - dt); var sk = shakeT * shakeT * 1.6, sx = sk ? (Math.random() - 0.5) * sk : 0, sy = sk ? (Math.random() - 0.5) * sk : 0;
+      camera.position.set(cam.x + sx, py + sy, cam.z); camera.lookAt(cam.lx + sx * 0.5, ly + sy * 0.5, lz); camSnap = false;
     }
+    var shakeT = 0;
+    function shake(v) { if (QCFG[Q] && QCFG[Q].parts < 0.5) v *= 0.6; shakeT = Math.max(shakeT, v); }
 
     /* ---------- state machine ---------- */
     function setState(s) { state = s; stateT = 0; }
@@ -746,7 +767,7 @@
         // avatar
         av.root.position.set(p.x, p.y - PH, p.z); av.root.rotation.y = p.face; placeBlob();
         var sp = Math.min(1, Math.sqrt(p.vx * p.vx + p.vz * p.vz) / MAXSP);
-        av.update({ speed: sp, vy: p.vy, ground: p.grounded, pose: state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn }, dt);
+        av.update({ speed: sp, vy: p.vy, ground: p.grounded, pose: state === "finish" ? "dance" : p.celebrate > 0.05 && state !== "race" ? "celebrate" : p.stg > 0 ? "stagger" : p.down > 0 ? "down" : p.stun > 0 && !p.grounded && p.hitAir ? "tumble" : p.stun > 0 ? "stun" : p.dive ? "dive" : p.rec > 0 ? "recover" : p.stb > 0 ? "stumble" : "run", rec: p.rec / DIVE_REC, dance: p.dance, stg: p.stg / STG_T, turn: p.turn, down: p.down, stb: p.stb / STUMBLE_T, skid: p.skid, ice: p.ice }, dt);
         if (p.celebrate > 0 && state === "race") av.root.position.y += 0;
         // coins spin (only the ones near)
         coinT += dt; if (coinMesh) { for (var ci = 0; ci < coins.length; ci++) { var cc = coins[ci]; if (cc.got) { tmpO.scale.setScalar(0); } else if (Math.abs(cc.z - p.z) < 90) { tmpO.position.set(cc.x, cc.y + Math.sin(coinT * 3 + ci) * 0.12, cc.z); tmpO.rotation.set(0, coinT * 3 + ci, 0); tmpO.scale.setScalar(1); } else { tmpO.scale.setScalar(1); tmpO.position.set(cc.x, cc.y, cc.z); tmpO.rotation.set(0, ci, 0); } tmpO.updateMatrix(); coinMesh.setMatrixAt(ci, tmpO.matrix); } coinMesh.instanceMatrix.needsUpdate = true; }
@@ -782,6 +803,6 @@
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} sfx.close();
       canvas.remove(); hud.remove();
     }
-    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
+    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
   };
 })();
