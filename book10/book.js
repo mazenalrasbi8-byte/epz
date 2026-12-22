@@ -30,7 +30,7 @@
     unit(4, "Entrepreneurship", 38, "#C2410C", "#7C2D12")
   ];
   // lessons whose content is written and checked against the Classbook (the rest show "Coming soon")
-  B.READY = { "u1-1": true, "u1-2": true, "u1-3": true };
+  B.READY = { "u1-1": true, "u1-2": true, "u1-3": true, "u1-4": true };
   var ALL = [];
   B.UNITS.forEach(function (u) { u.lessons.forEach(function (l) { l.u = u; ALL.push(l); }); });
   var meta = function (id) { return ALL.filter(function (l) { return l.id === id; })[0] || null; };
@@ -369,6 +369,13 @@
     // the site's player prints prompts as plain text: show this lesson's **bold** and *italic* marks
     if (q.prompt) area.querySelectorAll(".q-prompt").forEach(function (el) { el.innerHTML = fmt(q.prompt); });
     if (q.hint) area.querySelectorAll(".muted.small").forEach(function (el) { if (el.textContent.indexOf("Hint:") > -1) el.innerHTML = H.icon("star", 14) + " Hint: " + fmt(q.hint); });
+    // the site's tile questions (order, build) have no Listen button: add one for listening questions
+    if (q.listen && !area.querySelector(".q-audio")) {
+      var p = area.querySelector(".q-prompt"), b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-ghost btn-sm q-audio"; b.innerHTML = H.icon("volume", 16) + " Listen";
+      b.addEventListener("click", function () { H.speak(q.listen); });
+      if (p) p.insertAdjacentElement("afterend", b); else area.insertBefore(b, area.firstChild);
+    }
     return c;
   }
 
