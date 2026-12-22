@@ -30,7 +30,7 @@
     unit(4, "Entrepreneurship", 38, "#C2410C", "#7C2D12")
   ];
   // lessons whose content is written and checked against the Classbook (the rest show "Coming soon")
-  B.READY = { "u1-1": true, "u1-2": true };
+  B.READY = { "u1-1": true, "u1-2": true, "u1-3": true };
   var ALL = [];
   B.UNITS.forEach(function (u) { u.lessons.forEach(function (l) { l.u = u; ALL.push(l); }); });
   var meta = function (id) { return ALL.filter(function (l) { return l.id === id; })[0] || null; };
