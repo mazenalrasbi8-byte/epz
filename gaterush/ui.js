@@ -248,8 +248,10 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     ["t14", "🪞", "Pronouns", "Hall of Mirrors", "#8B5CF6"], ["t15", "🎨", "Adjectives & Adverbs", "Painters' Workshop Tower", "#E5484D"], ["t16", "🗼", "Comparatives & Superlatives", "Tallest Tower Climb", "#C9A227"],
     ["t17", "🛡️", "Modal Verbs", "Knight Training Yard", "#B3262A"], ["t18", "🏭", "Passive Voice", "Royal Factory", "#5B6670"], ["t19", "🏜️", "Reported Speech", "Echo Canyon Castle", "#C0643A"], ["t20", "🎪", "Gerunds & Infinitives", "Royal Games Festival", "#2A9D8F"]];
   // epz-patch:obstacles — the Obstacle Lab test course shows only when the page address contains "grlab"
+  // epz-patch:racemaps (stage 6): World 3 · Challenge Park, four new practice maps (mixed grammar and vocabulary at the student's level)
+  var RMAPS = [["r01", "🏭", "Easy", "Factory", "#E8590C"], ["r02", "🏟️", "Medium", "Rotating Stadium", "#2F6FDE"], ["r03", "🌊", "Hard", "Water Course", "#0FA3B1"], ["r04", "🗼", "Special", "Vertical Tower", "#8B5CF6"]];
   try { if (/grlab/.test(location.search + location.hash)) MAPS.push(["lab", "🧪", "Test course", "Obstacle Lab", "#27C3C3"]); } catch (e) {}
-  var WORLDS = [[1, "World 1 · Tenses", "Ten maps for the English tenses."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."]];
+  var WORLDS = [[1, "World 1 · Tenses", "Ten maps for the English tenses."], [2, "World 2 · Grammar Kingdom", "Ten castle maps for grammar topics."], [3, "World 3 · Challenge Park", "Four new maps: Easy, Medium, Hard and Special."]];
   function worldOf(id) { return +String(id).slice(1) > 10 ? 2 : 1; }
   var TOPIC = { t01: "present-simple", t02: "present-continuous", t03: "past-simple", t04: "past-continuous", t05: "present-perfect", t06: "past-perfect", t07: "future-simple", t08: "future-forms", t09: "present-perfect-continuous", t10: "mixed-tenses",
     t11: "subject-verb-agreement", t12: "articles", t13: "prepositions", t14: "pronouns", t15: "adjectives-adverbs", t16: "comparatives-superlatives", t17: "modal-verbs", t18: "passive-voice", t19: "reported-speech", t20: "gerunds-infinitives", lab: "mixed-tenses" };
@@ -304,10 +306,10 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
       '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' + opt("data-easy", "0", !easy, "Normal", "The standard course.") + opt("data-easy", "1", easy, "Easy", "Bigger platforms, slower obstacles, weaker computer runners.") + '</div></div>';
     var play = '<span class="gr-play">' + h.icon("play", 14) + ' Play</span>';
     if (gm === "time") {
-      var list = [["fort", "🏰", "Weekly race map", GR.maps.fort ? GR.maps.fort.name : "Gate Fort", "#E5484D"]].concat(MAPS);
+      var list = [["fort", "🏰", "Weekly race map", GR.maps.fort ? GR.maps.fort.name : "Gate Fort", "#E5484D"]].concat(MAPS, RMAPS);
       return head + '<div class="gr-sec"><h2>Time Attack</h2><p class="gr-sub">Race any map against a see-through ghost of your best run. At each gate you see if you are ahead (green) or behind (red). Wrong doors still cost 2 seconds.</p><div class="gr-maps">' + list.map(function (m) {
         var g = ghostOf(m[0], easy);
-        return '<button type="button" class="gr-mapc" data-ta="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>' + (m[0] === "fort" ? "Weekly race map" : "Map " + (+m[0].slice(1))) + '</small><b>' + esc(m[3]) + '</b><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (g ? '<span class="gr-tag ok">👻 Ghost ' + esc(n.fmtTime(g.ms).slice(0, -3)) + '</span>' : '<span class="gr-tag">No ghost yet</span>') + '</span></span>' + play + '</button>';
+        return '<button type="button" class="gr-mapc" data-ta="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>' + (m[0] === "fort" ? "Weekly race map" : /^r/.test(m[0]) ? esc(m[2]) + " · Challenge Park" : "Map " + (+m[0].slice(1))) + '</small><b>' + esc(m[3]) + '</b><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (g ? '<span class="gr-tag ok">👻 Ghost ' + esc(n.fmtTime(g.ms).slice(0, -3)) + '</span>' : '<span class="gr-tag">No ghost yet</span>') + '</span></span>' + play + '</button>';
       }).join("") + "</div></div>";
     }
     if (gm === "surv") {
@@ -485,10 +487,10 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
       '<h3 class="gr-unit">Parkour level</h3><div class="gr-opts" role="group" aria-label="Parkour level">' +
       opt("data-easy", "0", !easy, "", "Normal", "The standard course.") + opt("data-easy", "1", easy, "", "Easy", "Bigger platforms, slower obstacles, shorter gaps.") + '</div></div>';
     var diff = easy ? "Easy" : "Normal";
-    var world = p.world === 2 ? 2 : 1;
-    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><div class="gr-opts" role="group" aria-label="World">' + WORLDS.map(function (w) { return opt("data-world", w[0], world === w[0], "", w[1], w[2]); }).join("") + '</div><p class="gr-sub" style="margin-top:10px">Choose a map to start. Every race asks grammar and vocabulary questions at your <b>' + esc(GR.qs.levelName()) + '</b> level (change it on the Practice page).</p><div class="gr-maps">' + MAPS.filter(function (m) { return worldOf(m[0]) === world; }).map(function (m) {
+    var world = p.world === 2 || p.world === 3 ? p.world : 1;
+    if (mode === "topic") return head + '<div class="gr-sec"><h2>Topic maps</h2><div class="gr-opts" role="group" aria-label="World">' + WORLDS.map(function (w) { return opt("data-world", w[0], world === w[0], "", w[1], w[2]); }).join("") + '</div><p class="gr-sub" style="margin-top:10px">Choose a map to start. Every race asks grammar and vocabulary questions at your <b>' + esc(GR.qs.levelName()) + '</b> level (change it on the Practice page).</p><div class="gr-maps">' + (world === 3 ? RMAPS : MAPS.filter(function (m) { return worldOf(m[0]) === world; })).map(function (m) {
       var b = best[m[0]];
-      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>Map ' + (+m[0].slice(1)) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(topicLine(m)) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
+      return '<button type="button" class="gr-mapc" data-map="' + m[0] + '" style="--mc:' + m[4] + '"><span class="mi" aria-hidden="true">' + m[1] + '</span><span class="tx"><small>' + (/^r/.test(m[0]) ? esc(m[2]) + " · Challenge Park" : "Map " + (+m[0].slice(1))) + '</small><b>' + esc(m[3]) + '</b><span class="tp">' + esc(topicLine(m)) + '</span><span class="gr-tags"><span class="gr-tag">' + diff + '</span>' + (b ? '<span class="gr-tag ok">✓ Best ' + esc(n.fmtTime(b).slice(0, -3)) + '</span>' : '<span class="gr-tag">New</span>') + '</span></span><span class="gr-play">' + h.icon("play", 14) + ' Play</span></button>';
     }).join("") + "</div></div>";
     var units = n.bookUnits(), g = String(h.me().grade || "9");
     if (!units.length || g !== "9") return head + '<div class="gr-sec"><h2>Book mode</h2>' + stateHtml("book", "Book 9A only for now", "Book mode uses the Grade 9 textbook. More books are coming. For now, choose Topic maps.", false) + '</div>';
@@ -509,7 +511,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   function loadMapFiles(id) {
     if (mapReady[id]) return mapReady[id];
     var js = function (src) { return new Promise(function (ok, bad) { if (document.querySelector('script[data-gr="' + src + '"]')) return ok(); var s = document.createElement("script"); s.src = "gaterush/" + src + "?v=" + (window.EPZ_VERSION || 5); s.dataset.gr = src; s.async = false; s.onload = ok; s.onerror = function () { bad(new Error("load " + src)); }; document.head.appendChild(s); }); };
-    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : /^k[0-9]$/.test(id) ? js("maps-kart.js") : /^s[0-9]$/.test(id) ? js("maps-sky.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
+    return mapReady[id] = js("course.js").then(function () { return js("maps-w" + worldOf(id) + ".js"); }).then(function () { return id === "lab" ? js("maps-lab.js") : /^(spin|yard|e1|e2)$/.test(id) ? js("maps-modes.js") : /^k[0-9]$/.test(id) ? js("maps-kart.js") : /^s[0-9]$/.test(id) ? js("maps-sky.js") : /^r[0-9][0-9]$/.test(id) ? js("maps-race.js") : 0; }).catch(function (e) { mapReady[id] = null; throw e; });
   }
 
   /* ---------- shared states ---------- */

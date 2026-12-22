@@ -292,7 +292,7 @@
         var bg = new T.BoxGeometry(w, th, len); bg.setAttribute("color", new T.Float32BufferAttribute(new Array(bg.attributes.position.count * 3).fill(1), 3)); geos.push(bg);
         var m = new T.Mesh(bg, [matFor("#2A2F36"), matFor("#2A2F36"), topM, matFor("#2A2F36"), matFor("#2A2F36"), matFor("#2A2F36")]); m.position.set((d.x0 + d.x1) / 2, d.top - th / 2, -(d.f0 + d.f1) / 2); m.receiveShadow = true; scene.add(m);
         var s = mkSolid(d.x0, d.x1, d.top - th, d.top, -d.f1, -d.f0, { belt: [d.vx || 0, -(d.vf || 0)] }); solids.push(s); gridAdd(s);
-        var sp = Math.hypot(d.vx || 0, d.vf || 0) / 2; updaters.push(function (dt) { t.offset.y -= sp * dt; });
+        var sp = Math.hypot(d.vx || 0, d.vf || 0) / 2; updaters.push(function (dt) { t.offset.y -= sp * dt * (s.rev || 1); });   /* s.rev: a reversing belt runs the arrows the other way */
         return s;
       },
       // slippery floor: little grip, you keep sliding
@@ -452,6 +452,63 @@
       raceTime: function () { return R ? R.rawMs / 1000 : 0; },   // seconds since GO (0 before the race starts)
       alert: function (title, sub) { if (state === "race") { banner("bad", title, sub || "", 1.3); sfx.wrong(); } },   // a special event: one second of warning
       tick: function (fn) { updaters.push(function (dt) { fn(R ? R.rawMs / 1000 : 0, dt); }); },   // a map's own timeline (arena waves)
+      // ---- epz-patch:events (stage 6): special events on the new race maps. Each one gives one second of warning:
+      // its lamps blink and, when you are near, a beep sounds.
+      warnLamp: function (x, y, f, color) {   /* a warning lamp: returns on(true|false) */
+        B.deco(x - 0.12, x + 0.12, f - 0.12, f + 0.12, y, y + 2.6, "#2A2F36");
+        var mat = new T.MeshLambertMaterial({ color: color || "#E5484D", emissive: color || "#E5484D", emissiveIntensity: 0.1 }); mats["lamp" + Math.random()] = mat;
+        var m = new T.Mesh(new T.BoxGeometry(0.55, 0.55, 0.55), mat); geos.push(m.geometry); m.position.set(x, y + 2.85, -f); scene.add(m);
+        return function (on) { mat.emissiveIntensity = on ? 1.2 : 0.1; };
+      },
+      // reversing conveyor: d like belt plus period (seconds each way); lamps on both sides blink for the last second before it turns
+      revbelt: function (d) {
+        var s = B.belt(d), base = s.belt.slice(), per = d.period || 6, warned = -1, cy = d.top;
+        var L = [B.warnLamp(d.x0 - 1, cy, d.f0 + 1, "#F2B632"), B.warnLamp(d.x1 + 1, cy, d.f0 + 1, "#F2B632"), B.warnLamp(d.x0 - 1, cy, d.f1 - 1, "#F2B632"), B.warnLamp(d.x1 + 1, cy, d.f1 - 1, "#F2B632")];
+        updaters.push(function () {
+          var t = simT + (d.phase || 0), k = Math.floor(t / per), left = per - (t - k * per), sign = k % 2 ? -1 : 1, warn = left < 1;
+          s.rev = sign; s.belt[0] = base[0] * sign; s.belt[1] = base[1] * sign;
+          var on = warn && Math.floor(left * 8) % 2 === 0; L.forEach(function (fn) { fn(on); });
+          if (warn && warned !== k) { warned = k; if (state === "race" && -p.z > d.f0 - 30 && -p.z < d.f1 + 4) sfx.beep(false); }
+        });
+        return s;
+      },
+      // crossing cart: a heavy cart runs across the course on rails every period seconds (cross = seconds to cross); it knocks you over.
+      // Lamps at the crossing blink for one second before it comes.
+      cart: function (d) {
+        var per = d.period || 7, cross = d.cross || 2.8, ph = d.phase || 0, warned = -1, y = d.y, w = d.w || 4;
+        var pos = function (t) { var c = (t + ph) % per; return c < cross ? -19 + 38 * c / cross : -26; };
+        [-0.7, 0.7].forEach(function (o2) { B.deco(-14, 14, d.f + o2 - 0.12, d.f + o2 + 0.12, y, y + 0.06, "#5B6670"); });
+        for (var x = -13; x <= 13; x += 2) B.deco(x - 0.3, x + 0.3, d.f - 1, d.f + 1, y, y + 0.04, "#8A6A4A");
+        var L = [B.warnLamp(-6.4, y, d.f - 1.6, "#E5484D"), B.warnLamp(6.4, y, d.f - 1.6, "#E5484D")];
+        var s = B.slider({ fn: pos, w: w, h: d.h || 1.9, y: y, f: d.f, color: d.color || "#E8590C" });
+        var top = dynBox(w * 0.8, 0.5, 0.7, "#13232F"); updaters.push(function () { top.position.set(s.cx, y + (d.h || 1.9) + 0.25, -d.f); });
+        updaters.push(function () {
+          var t = simT + ph, k = Math.floor(t / per), left = per - (t - k * per), warn = left < 1;
+          var on = warn && Math.floor(left * 8) % 2 === 0; L.forEach(function (fn) { fn(on); });
+          if (warn && warned !== k) { warned = k; if (state === "race" && Math.abs(-p.z - d.f) < 30) sfx.beep(true); }
+        });
+        return s;
+      },
+      // timed shortcut: a bridge (x0..x1, f0..f1, top y) that is out for open seconds of every period; lamps blink green for the second
+      // before it opens and red for the second before it slides away (stand on it then and you fall)
+      shortcut: function (d) {
+        var per = d.period || 11, open = d.open || 5, ph = d.phase || 0, w = d.x1 - d.x0, len = d.f1 - d.f0, th = 0.8, warned = -1;
+        var m = dynBox(w, th, len, d.color || "#3DDC84"), s = mkSolid(d.x0, d.x1, d.y - th, d.y, -d.f1, -d.f0, { mesh: m, kind: "shortcut" }); solids.push(s); gridAdd(s);
+        var L = [B.warnLamp(d.x1 + 0.6, d.y, d.f0 - 1, "#3DDC84"), B.warnLamp(d.x1 + 0.6, d.y, d.f1 + 1, "#3DDC84")];
+        var mat = new T.MeshLambertMaterial({ color: "#E5484D", emissive: "#E5484D", emissiveIntensity: 0.1 }); mats["sc" + Math.random()] = mat;
+        var red = new T.Mesh(new T.BoxGeometry(0.4, 0.4, 0.4), mat); geos.push(red.geometry); red.position.set(d.x1 + 0.6, d.y + 3.4, -(d.f0 - 1)); scene.add(red);
+        var slide = 0;
+        updaters.push(function (dt) {
+          var c = (simT + ph) % per, isOpen = c < open, k = Math.floor((simT + ph) / per);
+          var toOpen = per - c, toClose = open - c, warnOpen = !isOpen && toOpen < 1, warnClose = isOpen && toClose < 1;
+          s.on = isOpen; slide = damp(slide, isOpen ? 0 : 1, 10, dt); m.position.set((d.x0 + d.x1) / 2 + slide * (d.slideX || -w), d.y - th / 2 - slide * 0.6, -(d.f0 + d.f1) / 2);
+          if (warnClose && Math.floor(toClose * 8) % 2 === 0) m.position.x += (Math.random() - 0.5) * 0.08;
+          var bl = function (on) { return on && Math.floor((warnOpen ? toOpen : toClose) * 8) % 2 === 0; };
+          L.forEach(function (fn) { fn(isOpen && !warnClose || bl(warnOpen)); }); mat.emissiveIntensity = bl(warnClose) ? 1.2 : 0.1;
+          var key = k * 2 + (warnClose ? 1 : 0); if ((warnOpen || warnClose) && warned !== key) { warned = key; if (state === "race" && -p.z > d.f0 - 25 && -p.z < d.f1) sfx.beep(warnOpen); }
+        });
+        return s;
+      },
       spawn: function (x, y, f) { spawns.push({ x: x, y: y, z: -f }); },   // start spots for the bots
       // spin bar: a bar turning round a post, low enough to jump; d.wfn(t) gives its turn speed at race time t, d.from when it rises up
       spinbar: function (d) {   // d: { x, f, y, len, h, wfn, from, phase, color }
