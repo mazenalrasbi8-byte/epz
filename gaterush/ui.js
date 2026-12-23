@@ -83,6 +83,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
 .grx-pen{font-weight:900;background:var(--gr-red);padding:3px 9px;border-radius:10px;border:3px solid var(--gr-navy)}.grx-pen.pop{animation:grxpop .4s}\
 .grx-coins{margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:900;font-size:1.1rem;background:rgba(19,35,47,.78);padding:4px 12px;border-radius:12px;border:3px solid var(--gr-navy)}.grx-coins i{width:16px;height:16px;border-radius:50%;background:var(--gr-gold);border:2px solid #fff;display:block}\
 .grx-pause{width:42px;height:38px;font:900 14px system-ui;letter-spacing:2px;color:#fff;background:rgba(19,35,47,.78);border:3px solid var(--gr-navy);border-radius:12px}\
+.grx-hud .grx-pausebox{z-index:7}.grx-pause,.grx-pausebox button,.grx-quiz button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}\
 .grx-q{position:absolute;left:50%;top:max(84px,calc(env(safe-area-inset-top) + 72px));transform:translateX(-50%);width:min(92vw,640px);background:rgba(19,35,47,.92);border:3px solid var(--gr-gold);border-radius:16px;padding:8px 12px 10px;animation:grxin .3s}\
 .grx-q em{font-style:normal;font-size:.7rem;font-weight:800;color:var(--gr-gold);letter-spacing:.8px;text-transform:uppercase}.grx-q b{display:block;font-size:1.05rem;line-height:1.25;margin:2px 0 7px}\
 .grx-q div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.grx-q span{background:#FFF6E2;color:var(--gr-navy);border-radius:10px;padding:6px 6px;font-weight:800;font-size:.8rem;line-height:1.15;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px;word-break:break-word}\
@@ -513,7 +514,7 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
   var stage = null, game = null, racing = false, raceQs = [];
   ui.startRace = async function (opt) {
     opt = opt || {}; if (racing) return; racing = true; var h = H(), n = net(), map = GR.maps.fort, practice = true; opt.map = opt.map || "fort";   /* every race is a level, a game mode or a Book lesson now (the weekly race was removed) */
-    stage = document.createElement("div"); stage.className = "grx-stage"; document.body.appendChild(stage); document.body.classList.add("grx-playing");
+    stage = document.createElement("div"); stage.className = "grx-stage"; document.body.appendChild(stage); document.body.classList.add("grx-playing"); backGuardOn();
     stage.innerHTML = '<div class="grx-load"><div class="grx-spin"></div><b>Gate Rush</b><span>Loading 3D engine…</span></div>';
     var T;
     try { T = await h.loadThree(); } catch (e) { exitStage(); h.toast("Could not load the 3D engine. Check your connection.", "error", 4500); return; }
@@ -548,9 +549,24 @@ body.grx-playing{overflow:hidden;overscroll-behavior:none}body.grx-playing .tabb
     log("end", outcome || "done", { correct: res.correct, wrong: res.wrong, score: score, extra: Object.assign({ coins: res.coins, coinsTotal: res.coinsTotal, hits: res.hits, falls: res.falls, time_ms: res.timeMs, total: res.total, stage: res.total, finish: outcome === "fail" ? 0 : 1 }, extra || {}) });
     runKey = null;   /* finished: leaving the results screen is not a quit */
   }
+  /* epz-patch:pause — the phone's Back button during a race opens the pause menu instead of leaving EPZ.
+     When a race starts, one extra history entry (same address) is added. Back uses up that entry (no page change, no hash
+     change), the menu opens and the entry is added again, so a second Back is caught too. Leaving the race removes it. */
+  var backGuard = false, backSkip = 0;
+  function backGuardOn() { if (backGuard) return; try { history.pushState({ grx: 1 }, "", location.href); backGuard = true; } catch (e) {} }
+  function backGuardOff() { if (!backGuard) return; backGuard = false; try { if (history.state && history.state.grx) { backSkip++; history.back(); } } catch (e) {} }
+  window.addEventListener("popstate", function () {
+    if (backSkip > 0) { backSkip--; return; }   // our own step back after leaving a race
+    if (!backGuard) return;                     // not in a race: Back works as usual
+    backGuard = false; backGuardOn();           // keep catching Back while the race is open
+    if (!stage) return;
+    if (game && game.pause && game.pause()) return;   // the pause menu is open (a second Back keeps it open)
+    if (stage.querySelector(".grx-results")) { exitStage(); return; }   // results card: Back goes to the Gate Rush menu
+    // loading, the countdown intro or the finish dance: nothing to pause yet, so Back is ignored
+  });
   function disposeGame() { try { game && game.dispose(); } catch (e) {} game = null; }
   function exitStage() {
-    logQuit(); disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
+    backGuardOff(); logQuit(); disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing");
     var h = H(); if (h.app.dataset.tab === "gaterush" || location.hash === "#gaterush") { h.app.dataset.tab = "gaterush"; draw(); packCheck(); }
   }
   function again(fn) { disposeGame(); racing = false; stage && stage.remove(); stage = null; document.body.classList.remove("grx-playing"); fn(); }

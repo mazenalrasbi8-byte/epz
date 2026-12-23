@@ -743,14 +743,18 @@
     (function () {
       var joyEl = $(".grx-joy"), knob = $(".grx-knob"), jb = $(".grx-jump"), R2 = 52;
       function setKnob(x, y) { knob.style.transform = "translate(" + x + "px," + y + "px)"; }
-      function jmove(e) { var r = joyEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - cx, dy = e.clientY - cy, l = Math.sqrt(dx * dx + dy * dy) || 1, m = Math.min(l, R2); var nx = dx / l * m, ny = dy / l * m; setKnob(nx, ny); var mag = Math.max(0, (m / R2 - 0.12) / 0.88); joy.x = dx / l * mag; joy.y = -dy / l * mag; }
+      function jmove(e) { if (state === "paused") { joy.x = joy.y = 0; return; } var r = joyEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - cx, dy = e.clientY - cy, l = Math.sqrt(dx * dx + dy * dy) || 1, m = Math.min(l, R2); var nx = dx / l * m, ny = dy / l * m; setKnob(nx, ny); var mag = Math.max(0, (m / R2 - 0.12) / 0.88); joy.x = dx / l * mag; joy.y = -dy / l * mag; }
       joyEl.addEventListener("pointerdown", function (e) { e.preventDefault(); touchUI = true; joy.id = e.pointerId; try { joyEl.setPointerCapture(e.pointerId); } catch (x) {} jmove(e); sfx.unlock(); });
       joyEl.addEventListener("pointermove", function (e) { if (e.pointerId === joy.id) { e.preventDefault(); jmove(e); } });
       var jend = function (e) { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; setKnob(0, 0); } };
       joyEl.addEventListener("pointerup", jend); joyEl.addEventListener("pointercancel", jend); joyEl.addEventListener("lostpointercapture", jend);
       jb.addEventListener("pointerdown", function (e) { e.preventDefault(); touchUI = true; jumpHeld = true; jumpQueued = true; jb.classList.add("on"); try { jb.setPointerCapture(e.pointerId); } catch (x) {} sfx.unlock(); });
       var jup = function () { jumpHeld = false; jb.classList.remove("on"); }; jb.addEventListener("pointerup", jup); jb.addEventListener("pointercancel", jup); jb.addEventListener("lostpointercapture", jup);
-      ["touchmove", "touchstart"].forEach(function (ev) { hud.addEventListener(ev, function (e) { if (state !== "paused") e.preventDefault(); }, { passive: false }); });
+      ["touchmove", "touchstart"].forEach(function (ev) { hud.addEventListener(ev, function (e) {
+        // epz-patch:pause — a tap on a button (Pause, the pause menu, a shield answer) must stay a tap, or phones never send its click
+        if (state === "paused" || (ev === "touchstart" && e.target.closest && e.target.closest(".grx-pause, .grx-pausebox, .grx-quiz"))) return;
+        e.preventDefault();
+      }, { passive: false }); });
       hud.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       $(".grx-pause").addEventListener("click", function () { togglePause(); });
     })();
@@ -1277,15 +1281,17 @@
     function togglePause(force) {
       if (disposed) return;
       if (pausedFrom && (force === undefined || force === false)) { resumeGame(); return; }
-      if (!pausedFrom && (state === "race" || state === "count") && force !== false) {
+      if (!pausedFrom && (state === "race" || state === "count" || state === "quiz") && force !== false) {
         pausedFrom = state; state = "paused"; keys = {}; joy.x = joy.y = 0; jumpHeld = false;
         pauseEl = document.createElement("div"); pauseEl.className = "grx-pausebox";
-        pauseEl.innerHTML = '<div><h3>Paused</h3><button class="grx-btn pri" data-a="resume" type="button">Resume</button><button class="grx-btn" data-a="sound" type="button">Sound: ' + (sfx.get() ? "On" : "Off") + '</button><button class="grx-btn" data-a="restart" type="button">Restart race</button><button class="grx-btn" data-a="quit" type="button">Leave race</button></div>';
+        pauseEl.innerHTML = '<div><h3>Paused</h3><button class="grx-btn pri" data-a="resume" type="button">Resume</button><button class="grx-btn" data-a="sound" type="button">Sound: ' + (sfx.get() ? "On" : "Off") + '</button><button class="grx-btn" data-a="restart" type="button">Restart race</button><button class="grx-btn" data-a="quit" type="button">Exit to main menu</button></div>';
         hud.appendChild(pauseEl);
         pauseEl.addEventListener("click", function (e) { var b = e.target.closest("[data-a]"); if (!b) return; var a = b.dataset.a; if (a === "resume") resumeGame(); else if (a === "sound") { sfx.set(!sfx.get()); host.setSound && host.setSound(sfx.get()); b.textContent = "Sound: " + (sfx.get() ? "On" : "Off"); } else if (a === "restart") { o.onRestart && o.onRestart(); } else if (a === "quit") { o.onExit && o.onExit(); } });
       }
     }
-    function resumeGame() { if (!pausedFrom) return; state = pausedFrom; pausedFrom = null; last = performance.now(); pauseEl && pauseEl.remove(); pauseEl = null; }
+    function resumeGame() { if (!pausedFrom) return; state = pausedFrom; pausedFrom = null; last = performance.now(); keys = {}; joy.x = joy.y = 0; jumpHeld = false; jumpQueued = false; pauseEl && pauseEl.remove(); pauseEl = null; }
+    // epz-patch:pause — the phone's Back button (gaterush/ui.js) opens the pause menu; true when the menu is open
+    function pauseNow() { if (disposed) return false; if (!pausedFrom) togglePause(true); return !!pausedFrom; }
     on(document, "visibilitychange", function () { if (document.hidden) togglePause(true); });
 
     /* ---------- main loop ---------- */
@@ -1348,6 +1354,6 @@
       renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {} sfx.close();
       canvas.remove(); hud.remove();
     }
-    return { start: start, dispose: dispose, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, bots: bots, sweeps: sweeps, finishers: finishers, standings: standings, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
+    return { start: start, dispose: dispose, pause: pauseNow, paused: function () { return !!pausedFrom; }, sfx: sfx, scene: scene, camera: camera, renderer: renderer, p: p, state: function () { return state; }, debug: { p: p, R: R, gates: gates, checkpoints: checkpoints, solids: solids, dyn: dyn, bots: bots, sweeps: sweeps, finishers: finishers, standings: standings, B: B, get Q() { return Q; }, get finishF() { return finishF; }, setState: setState } };
   };
 })();
